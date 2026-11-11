@@ -1,6 +1,6 @@
 %%%-------------------------------------------------------------------
 %%% @author Bartosz Walkowicz
-%%% @copyright (C) 2024 ACK CYFRONET AGH
+%%% @copyright (C) 2024-2026 Onedata (onedata.org)
 %%% This software is released under the MIT license
 %%% cited in 'LICENSE.txt'.
 %%% @end
@@ -454,7 +454,7 @@ failed_certification_attempt_leaves_lets_encrypt_intact_test_base(#le_test_spec{
     CertDetails = maps:remove(KeyToRm, cert_test_utils:get_cert_details(EntitySelector)),
 
     {ok, _, _, #{<<"error">> := RespError}} = ?assertMatch(
-        {ok, ?HTTP_400_BAD_REQUEST, _, #{<<"error">> := _}},
+        {ok, ?HTTP_409_CONFLICT, _, #{<<"error">> := _}},
         cert_test_utils:try_update_lets_encrypt(EntitySelector, enable)
     ),
     ?assertMatch(?ERR_ON_NODES(?CERTIFICATION_FLOW_ERROR, _), errors:from_json(RespError)),

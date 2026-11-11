@@ -387,7 +387,7 @@ remove_storage_supporting_space_test(_Config) ->
                     path = <<"provider/storages/", Id/binary>>
                 }
             end,
-            validate_result_fun = api_test_validate:http_400_bad_request(fun(RespBody) ->
+            validate_result_fun = api_test_validate:http_409_conflict(fun(RespBody) ->
                 ?assertEqual(?REST_ERROR(?ERR_STORAGE_IN_USE), RespBody),
                 ?assert(lists:member(StorageId, opw_test_rpc:get_storages(krakow)))
             end),

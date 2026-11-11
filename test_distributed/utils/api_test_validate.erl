@@ -1,6 +1,6 @@
 %%%-------------------------------------------------------------------
 %%% @author Piotr Duleba
-%%% @copyright (C) 2020 ACK CYFRONET AGH
+%%% @copyright (C) 2020-2026 Onedata (onedata.org)
 %%% This software is released under the MIT license
 %%% cited in 'LICENSE.txt'.
 %%% @end
@@ -24,7 +24,8 @@
     http_201_created/3,
     http_202_task_started/0,
     http_204_no_content/0,
-    http_400_bad_request/1
+    http_400_bad_request/1,
+    http_409_conflict/1
 ]).
 
 
@@ -76,5 +77,12 @@ http_400_bad_request(ExpectedError) when is_tuple(ExpectedError) ->
 http_400_bad_request(VerifyFun) ->
     fun(_, {ok, RespCode, _, Body}) ->
         ?assertEqual(?HTTP_400_BAD_REQUEST, RespCode),
+        VerifyFun(Body)
+    end.
+
+
+http_409_conflict(VerifyFun) ->
+    fun(_, {ok, RespCode, _, Body}) ->
+        ?assertEqual(?HTTP_409_CONFLICT, RespCode),
         VerifyFun(Body)
     end.
