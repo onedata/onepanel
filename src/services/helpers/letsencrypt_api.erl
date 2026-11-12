@@ -1128,7 +1128,8 @@ ensure_files_access(Paths) ->
     lists:foreach(fun(Path) ->
         case check_write_access(Path) of
             ok -> ok;
-            {error, Reason} -> throw(?ERR_FILE_ACCESS(?err_ctx(), Path, Reason))
+            {error, Reason} ->
+                throw(?ERR_FILE_ACCESS(?err_ctx(), str_utils:to_binary(Path), Reason))
         end
     end, Paths).
 

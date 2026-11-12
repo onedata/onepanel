@@ -220,7 +220,7 @@ set_remote(Nodes, [MainKey | NestedPath], NestedValue, AppName) ->
 read(Keys, Path) ->
     case file:consult(Path) of
         {ok, [AppConfigs]} -> kv_utils:find(Keys, AppConfigs);
-        {error, Reason} -> throw(?ERR_FILE_ACCESS(?err_ctx(), Path, Reason))
+        {error, Reason} -> throw(?ERR_FILE_ACCESS(?err_ctx(), str_utils:to_binary(Path), Reason))
     end.
 
 
@@ -288,7 +288,7 @@ write(Keys, Value, ServiceName) ->
     NewConfigsStr = io_lib:fwrite("~ts~n~tp.", [?DO_NOT_MODIFY_HEADER, NewConfigs]),
     case file:write_file(Path, NewConfigsStr) of
         ok -> ok;
-        {error, Reason} -> throw(?ERR_FILE_ACCESS(?err_ctx(), Path, Reason))
+        {error, Reason} -> throw(?ERR_FILE_ACCESS(?err_ctx(), str_utils:to_binary(Path), Reason))
     end.
 
 
@@ -348,9 +348,10 @@ upgrade_app_config(ServiceName, Variables, SetInRuntime) ->
 
             case file:rename(Src, [Src, ".bak"]) of
                 ok -> ok;
-                {error, Reason} -> throw(?ERR_FILE_ACCESS(?err_ctx(), [Src, ".bak"], Reason))
+                {error, Reason} ->
+                    throw(?ERR_FILE_ACCESS(?err_ctx(), str_utils:to_binary([Src, ".bak"]), Reason))
             end;
-        {error, Reason} -> throw(?ERR_FILE_ACCESS(?err_ctx(), Src, Reason))
+        {error, Reason} -> throw(?ERR_FILE_ACCESS(?err_ctx(), str_utils:to_binary(Src), Reason))
     end.
 
 
