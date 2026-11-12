@@ -1,6 +1,6 @@
 %%%--------------------------------------------------------------------
 %%% @author Krzysztof Trzepla
-%%% @copyright (C) 2016 ACK CYFRONET AGH
+%%% @copyright (C) 2016-2026 Onedata (onedata.org)
 %%% This software is released under the MIT license
 %%% cited in 'LICENSE.txt'.
 %%% @end
@@ -236,7 +236,7 @@ delete_as_admin_should_remove_node_from_cluster(Config) ->
 
 
 delete_as_admin_should_fail_if_node_is_used(Config) ->
-    {ok, _, _, JsonBody} = ?assertMatch({ok, ?HTTP_400_BAD_REQUEST, _, _},
+    {ok, _, _, JsonBody} = ?assertMatch({ok, ?HTTP_409_CONFLICT, _, _},
         onepanel_test_rest:auth_request(
         Config, "/hosts/" ++ ?CLUSTER_HOST_HOSTNAME, delete,
         ?OZ_OR_ROOT_AUTHS(Config, [?CLUSTER_UPDATE])
