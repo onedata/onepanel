@@ -1,6 +1,6 @@
 %%%--------------------------------------------------------------------
 %%% @author Wojciech Geisler
-%%% @copyright (C) 2018 ACK CYFRONET AGH
+%%% @copyright (C) 2018 Onedata (onedata.org)
 %%% This software is released under the MIT license
 %%% cited in 'LICENSE.txt'.
 %%% @end
@@ -209,8 +209,10 @@ fetch_remote_provider_info({rest, RestAuth}, ProviderId) ->
             format_provider_info(json_utils:decode(BodyJson));
         {ok, ?HTTP_404_NOT_FOUND, _, _} ->
             throw(?ERROR_NOT_FOUND);
-        {ok, ?HTTP_403_FORBIDDEN, _, BodyJson} ->
-            throw(errors:from_json(json_utils:decode(BodyJson)));
+        {ok, _, _, BodyJson} ->
+            % Onezone sends its error under the key "error", as zone_rest/5 reads it
+            #{<<"error">> := ErrorJson} = json_utils:decode(BodyJson),
+            throw(errors:from_json(ErrorJson));
         {error, _} ->
             throw(?ERR_NO_CONNECTION_TO_ONEZONE(?err_ctx(), service_oneprovider:get_oz_domain()))
     end.
