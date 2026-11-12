@@ -1,6 +1,6 @@
 %%%--------------------------------------------------------------------
 %%% @author Krzysztof Trzepla
-%%% @copyright (C) 2016 ACK CYFRONET AGH
+%%% @copyright (C) 2016 Onedata (onedata.org)
 %%% This software is released under the MIT license
 %%% cited in 'LICENSE.txt'.
 %%% @end
@@ -30,6 +30,7 @@
 -export([get/1, get/2, get/3, find/2, set/2, set/3, set/4]).
 -export([typed_get/2, typed_get/3]).
 -export([read/2, read_effective/2, read_effective/3, get_config_path/2]).
+-export([consult_error/2]).
 -export([write/2, write/3, write/4]).
 -export([rename/3]).
 -export([get_remote/3, get_remote/4, find_remote/3, set_remote/4]).
@@ -220,8 +221,22 @@ set_remote(Nodes, [MainKey | NestedPath], NestedValue, AppName) ->
 read(Keys, Path) ->
     case file:consult(Path) of
         {ok, [AppConfigs]} -> kv_utils:find(Keys, AppConfigs);
-        {error, Reason} -> throw(?ERR_FILE_ACCESS(?err_ctx(), str_utils:to_binary(Path), Reason))
+        {error, Reason} -> throw(consult_error(Path, Reason))
     end.
+
+
+%%--------------------------------------------------------------------
+%% @doc Returns the fileAccess error of a failed file:consult/1 of Path.
+%% A syntax error, {Line, Module, Term}, is no errno: it is logged and
+%% reported as einval.
+%% @end
+%%--------------------------------------------------------------------
+-spec consult_error(file:name_all(), term()) -> errors:error().
+consult_error(Path, {_Line, _Module, _Term} = Reason) ->
+    ?warning("Cannot parse ~ts: ~ts", [Path, file:format_error(Reason)]),
+    ?ERR_FILE_ACCESS(?err_ctx(), str_utils:to_binary(Path), ?EINVAL);
+consult_error(Path, Reason) ->
+    ?ERR_FILE_ACCESS(?err_ctx(), str_utils:to_binary(Path), Reason).
 
 
 %%--------------------------------------------------------------------

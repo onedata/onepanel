@@ -1,6 +1,6 @@
 %%%--------------------------------------------------------------------
 %%% @author Krzysztof Trzepla
-%%% @copyright (C) 2016 ACK CYFRONET AGH
+%%% @copyright (C) 2016 Onedata (onedata.org)
 %%% This software is released under the MIT license
 %%% cited in 'LICENSE.txt'.
 %%% @end
@@ -1467,7 +1467,7 @@ read_auth_file(Node, AuthFilePath, legacy) ->
                 {root_macaroon, root_token}
             ], Map, #{})};
         {error, Error} ->
-            ?ERR_FILE_ACCESS(?err_ctx(), str_utils:to_binary(LegacyAuthFilePath), Error)
+            onepanel_env:consult_error(LegacyAuthFilePath, Error)
     end.
 
 

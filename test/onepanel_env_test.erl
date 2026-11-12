@@ -1,6 +1,6 @@
 %%%--------------------------------------------------------------------
 %%% @author Krzysztof Trzepla
-%%% @copyright (C) 2016 ACK CYFRONET AGH
+%%% @copyright (C) 2016 Onedata (onedata.org)
 %%% This software is released under the MIT license
 %%% cited in 'LICENSE.txt'.
 %%% @end
@@ -68,6 +68,7 @@ onepanel_env_test_() ->
             {"read_should_return_value", fun read_should_return_value/0},
             {"read_should_report_missing_key", fun read_should_report_missing_key/0},
             {"read_should_pass_errors", fun read_should_pass_errors/0},
+            {"read_should_report_syntax_error_as_einval", fun read_should_report_syntax_error_as_einval/0},
             {"write_should_append_value", fun write_should_prepend_value/0},
             {"write_should_replace_value", fun write_should_replace_value/0},
             {"rename_should_rename_key", fun rename_should_rename_key/0},
@@ -111,6 +112,13 @@ read_should_report_missing_key() ->
 
 read_should_pass_errors() ->
     ?assertThrow(?ERR_FILE_ACCESS(<<"p2">>, enoent), onepanel_env:read([a1], "p2")).
+
+
+read_should_report_syntax_error_as_einval() ->
+    % file:consult/1 gives {Line, Module, Term} for a syntax error, which no errno carries
+    Error = try onepanel_env:read([a1], "p3") catch throw:Thrown -> Thrown end,
+    ?assertMatch(?ERR_FILE_ACCESS(<<"p3">>, ?EINVAL), Error),
+    ?assertMatch(#{<<"details">> := #{<<"errno">> := <<"einval">>}}, errors:to_json(Error)).
 
 
 write_should_prepend_value() ->
@@ -239,6 +247,7 @@ start() ->
             "config.d/ignored.bad-suffix" -> {ok, [?IGNORED]};
             "config.d/10-graphana.config" -> {ok, [?CUSTOM_2]};
             "overlay.config" -> {ok, [?OVERLAY]};
+            "p3" -> {error, {3, erl_parse, ["syntax error before: ", "'.'"]}};
             Path -> meck:passthrough([Path])
         end
     end),
