@@ -34,7 +34,7 @@ fetch_remote_provider_info_test_() ->
             {"404 stays not found", fun not_found_stays_not_found/0},
             {"500 without an error is reported with its code",
                 fun answer_without_an_error_is_reported_with_its_code/0},
-            {"proxy's page is no connection to Onezone",
+            {"proxy's page of 502, 503 or 504 is no connection to Onezone",
                 fun proxy_page_is_no_connection_to_onezone/0},
             {"503 with Onezone's error is that error",
                 fun service_unavailable_with_an_error_is_that_error/0}
@@ -73,10 +73,12 @@ answer_without_an_error_is_reported_with_its_code() ->
 
 
 proxy_page_is_no_connection_to_onezone() ->
-    mock_onezone_body(?HTTP_502_BAD_GATEWAY, <<"<html><body>Bad Gateway</body></html>">>),
     meck:new(service_oneprovider, [non_strict]),
     meck:expect(service_oneprovider, get_oz_domain, fun() -> <<"zone.example.com">> end),
-    ?assertThrow(?ERR_NO_CONNECTION_TO_ONEZONE(<<"zone.example.com">>), fetch()).
+    lists:foreach(fun(Code) ->
+        mock_onezone_body(Code, <<"<html><body>Proxy error</body></html>">>),
+        ?assertThrow(?ERR_NO_CONNECTION_TO_ONEZONE(<<"zone.example.com">>), fetch())
+    end, [?HTTP_502_BAD_GATEWAY, ?HTTP_503_SERVICE_UNAVAILABLE, 504]).
 
 
 service_unavailable_with_an_error_is_that_error() ->
