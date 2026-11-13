@@ -94,8 +94,8 @@ write_should_pass_errors(_) ->
 
 
 write_should_pass_errors_of_writing(_) ->
-    ?_assertThrow(?ERR_FILE_ACCESS(<<"p3">>, ?EACCES),
-        onepanel_vm:write(<<"k1">>, <<"v1">>, "p3")).
+    ?_assertThrow(?ERR_FILE_ACCESS(<<"read_only.args">>, ?EACCES),
+        onepanel_vm:write(<<"k1">>, <<"v1">>, "read_only.args")).
 
 
 errors_should_name_where_they_are_raised(_) ->
@@ -111,7 +111,7 @@ start() ->
     meck:new([file], [unstick, passthrough]),
 
     meck:expect(file, read_file, fun
-        (Path) when Path == "p1"; Path == "p3" ->
+        (Path) when Path == "p1"; Path == "read_only.args" ->
             {ok, <<
                 "-k1 v1\n"
                 "-k2 v2\n"
@@ -125,7 +125,7 @@ start() ->
         ("p1", Content) ->
             self() ! {ok, Content},
             ok;
-        ("p3", _Content) ->
+        ("read_only.args", _Content) ->
             {error, ?EACCES};
         (Path, Content) ->
             meck:passthrough([Path, Content])
