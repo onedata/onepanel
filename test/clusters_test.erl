@@ -32,6 +32,7 @@ fetch_remote_provider_info_test_() ->
             {"404 stays not found", fun not_found_stays_not_found/0},
             {"500 without an error is reported with its code",
                 fun answer_without_an_error_is_reported_with_its_code/0},
+            {"answer with a tilde is logged as it is", fun answer_with_a_tilde_is_logged_as_it_is/0},
             {"long answer is logged truncated", fun long_answer_is_logged_truncated/0},
             {"proxy's page of 502, 503 or 504 is no connection to Onezone",
                 fun proxy_page_is_no_connection_to_onezone/0},
@@ -63,6 +64,13 @@ answer_without_an_error_is_reported_with_its_code() ->
     capture_logs(),
     ?assertThrow(?ERR_INTERNAL_SERVER_ERROR(_), fetch()),
     ?assertNotEqual(nomatch, string:find(logged(), "Onezone answered 500")).
+
+
+answer_with_a_tilde_is_logged_as_it_is() ->
+    mock_onezone_body(?HTTP_500_INTERNAL_SERVER_ERROR, <<"<p>~bob's page</p>">>),
+    capture_logs(),
+    ?assertThrow(?ERR_INTERNAL_SERVER_ERROR(_), fetch()),
+    ?assertNotEqual(nomatch, string:find(logged(), "<p>~bob's page</p>")).
 
 
 long_answer_is_logged_truncated() ->
