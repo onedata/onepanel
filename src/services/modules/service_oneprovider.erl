@@ -1456,7 +1456,7 @@ read_auth_file(Node, AuthFilePath, current) ->
                 {<<"root_token">>, root_token}
             ], json_utils:decode(Json), #{})};
         {error, Error} ->
-            ?ERR_FILE_ACCESS(?err_ctx(), str_utils:to_binary(AuthFilePath), Error)
+            ?FILE_ACCESS_ERROR(AuthFilePath, Error)
     end;
 read_auth_file(Node, AuthFilePath, legacy) ->
     LegacyAuthFilePath = filename:join(filename:dirname(AuthFilePath), ?LEGACY_AUTH_FILE_NAME),
@@ -1467,7 +1467,7 @@ read_auth_file(Node, AuthFilePath, legacy) ->
                 {root_macaroon, root_token}
             ], Map, #{})};
         {error, Error} ->
-            onepanel_env:consult_error(LegacyAuthFilePath, Error)
+            ?FILE_ACCESS_ERROR(LegacyAuthFilePath, Error)
     end.
 
 

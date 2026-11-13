@@ -1129,7 +1129,7 @@ ensure_files_access(Paths) ->
         case check_write_access(Path) of
             ok -> ok;
             {error, Reason} ->
-                throw(?ERR_FILE_ACCESS(?err_ctx(), str_utils:to_binary(Path), Reason))
+                throw(?FILE_ACCESS_ERROR(Path, Reason))
         end
     end, Paths).
 

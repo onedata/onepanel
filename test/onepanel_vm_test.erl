@@ -32,7 +32,8 @@ onepanel_vm_test_() ->
             fun write_should_append_value/1,
             fun write_should_replace_value/1,
             fun write_should_pass_errors/1,
-            fun write_should_pass_errors_of_writing/1
+            fun write_should_pass_errors_of_writing/1,
+            fun errors_should_name_where_they_are_raised/1
         ]
     }.
 
@@ -95,6 +96,12 @@ write_should_pass_errors(_) ->
 write_should_pass_errors_of_writing(_) ->
     ?_assertThrow(?ERR_FILE_ACCESS(<<"p3">>, ?EACCES),
         onepanel_vm:write(<<"k1">>, <<"v1">>, "p3")).
+
+
+errors_should_name_where_they_are_raised(_) ->
+    % ?FILE_ACCESS_ERROR builds the error's context in onepanel_vm, not in onepanel_utils
+    ?_assertThrow({error, #od_error{ctx = #od_error_ctx{module = <<"onepanel_vm">>}}},
+        onepanel_vm:read(<<"k1">>, "p2")).
 
 %%%===================================================================
 %%% Test fixtures

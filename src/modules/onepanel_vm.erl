@@ -36,7 +36,7 @@ read(Key, Path) ->
         {ok, Content} ->
             find(Key, Content);
         {error, Reason} ->
-            throw(?ERR_FILE_ACCESS(?err_ctx(), str_utils:to_binary(Path), Reason))
+            throw(?FILE_ACCESS_ERROR(Path, Reason))
     end.
 
 
@@ -55,10 +55,10 @@ write(Key, Value, Path) ->
             case file:write_file(Path, NewContent) of
                 ok -> ok;
                 {error, Reason} ->
-                    throw(?ERR_FILE_ACCESS(?err_ctx(), str_utils:to_binary(Path), Reason))
+                    throw(?FILE_ACCESS_ERROR(Path, Reason))
             end;
         {error, Reason} ->
-            throw(?ERR_FILE_ACCESS(?err_ctx(), str_utils:to_binary(Path), Reason))
+            throw(?FILE_ACCESS_ERROR(Path, Reason))
     end.
 
 
