@@ -51,6 +51,7 @@
 -define(VALUE_7, [
     {k8, v8}
 ]).
+-define(PASSWORD, "S3cr3tPassw0rd!XYZ12345").
 -define(FILE_CONTENT(X), lists:flatten(io_lib:format(
     "% MACHINE GENERATED FILE. DO NOT MODIFY.~n"
     "% Use overlay.config for custom configuration.~n~n"
@@ -69,6 +70,9 @@ onepanel_env_test_() ->
             {"read_should_report_missing_key", fun read_should_report_missing_key/0},
             {"read_should_pass_errors", fun read_should_pass_errors/0},
             {"read_should_report_syntax_error_as_einval", fun read_should_report_syntax_error_as_einval/0},
+            {"read_should_log_only_where_a_syntax_error_is", fun read_should_log_only_where_a_syntax_error_is/0},
+            {"upgrade_app_config_should_report_syntax_error_as_einval",
+                fun upgrade_app_config_should_report_syntax_error_as_einval/0},
             {"write_should_append_value", fun write_should_prepend_value/0},
             {"write_should_replace_value", fun write_should_replace_value/0},
             {"rename_should_rename_key", fun rename_should_rename_key/0},
@@ -119,6 +123,27 @@ read_should_report_syntax_error_as_einval() ->
     Error = try onepanel_env:read([a1], "p3") catch throw:Thrown -> Thrown end,
     ?assertMatch(?ERR_FILE_ACCESS(<<"p3">>, ?EINVAL), Error),
     ?assertMatch(#{<<"details">> := #{<<"errno">> := <<"einval">>}}, errors:to_json(Error)).
+
+
+read_should_log_only_where_a_syntax_error_is() ->
+    % the syntax error's term quotes the file: "p4" a whole string, "p5" a cut one
+    meck:new(onedata_logger, [passthrough, no_link]),
+    meck:expect(onedata_logger, should_log, fun(_Loglevel) -> true end),
+    meck:expect(onedata_logger, log, fun(_Loglevel, _Metadata, Log) ->
+        self() ! {logged, lists:flatten(Log)},
+        ok
+    end),
+    lists:foreach(fun(Path) ->
+        ?assertThrow(?ERR_FILE_ACCESS(_, ?EINVAL), onepanel_env:read([a1], Path)),
+        Log = receive {logged, Logged} -> Logged after 0 -> no_log end,
+        ?assertEqual(nomatch, string:find(Log, lists:sublist(?PASSWORD, 16))),
+        ?assertNotEqual(nomatch, string:find(Log, "line 3"))
+    end, ["p4", "p5"]).
+
+
+upgrade_app_config_should_report_syntax_error_as_einval() ->
+    ?assertThrow(?ERR_FILE_ACCESS(<<"p3">>, ?EINVAL),
+        onepanel_env:upgrade_app_config(service4, [[a1, k1]])).
 
 
 write_should_prepend_value() ->
@@ -248,6 +273,8 @@ start() ->
             "config.d/10-graphana.config" -> {ok, [?CUSTOM_2]};
             "overlay.config" -> {ok, [?OVERLAY]};
             "p3" -> {error, {3, erl_parse, ["syntax error before: ", "'.'"]}};
+            "p4" -> {error, {3, erl_parse, ["syntax error before: ", "\"" ?PASSWORD "\""]}};
+            "p5" -> {error, {3, erl_scan, {string, $", lists:sublist(?PASSWORD, 16)}}};
             Path -> meck:passthrough([Path])
         end
     end),
@@ -274,6 +301,8 @@ start() ->
         (service1_custom_config_dir) -> "config.d";
         (service2_generated_config_file) -> "p1";
         (service3_generated_config_file) -> "/nonexistent/p3";
+        (service4_legacy_config_file) -> "p3";
+        (service4_generated_config_file) -> "p1";
         (Variable) -> meck:passthrough([Variable])
     end),
 

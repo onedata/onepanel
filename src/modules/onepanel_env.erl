@@ -227,13 +227,14 @@ read(Keys, Path) ->
 
 %%--------------------------------------------------------------------
 %% @doc Returns the fileAccess error of a failed file:consult/1 of Path.
-%% A syntax error, {Line, Module, Term}, is no errno: it is logged and
-%% reported as einval.
+%% A syntax error, {Line, Module, Term}, is no errno: it is reported as
+%% einval, and only its place is logged, since Term may quote the file,
+%% a password included.
 %% @end
 %%--------------------------------------------------------------------
 -spec consult_error(file:name_all(), term()) -> errors:error().
-consult_error(Path, {_Line, _Module, _Term} = Reason) ->
-    ?warning("Cannot parse ~ts: ~ts", [Path, file:format_error(Reason)]),
+consult_error(Path, {Line, Module, _Term}) ->
+    ?warning("Cannot parse ~ts: ~w error at line ~w", [Path, Module, Line]),
     ?ERR_FILE_ACCESS(?err_ctx(), str_utils:to_binary(Path), ?EINVAL);
 consult_error(Path, Reason) ->
     ?ERR_FILE_ACCESS(?err_ctx(), str_utils:to_binary(Path), Reason).
@@ -366,7 +367,7 @@ upgrade_app_config(ServiceName, Variables, SetInRuntime) ->
                 {error, Reason} ->
                     throw(?ERR_FILE_ACCESS(?err_ctx(), str_utils:to_binary([Src, ".bak"]), Reason))
             end;
-        {error, Reason} -> throw(?ERR_FILE_ACCESS(?err_ctx(), str_utils:to_binary(Src), Reason))
+        {error, Reason} -> throw(consult_error(Src, Reason))
     end.
 
 
