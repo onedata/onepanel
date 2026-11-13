@@ -258,7 +258,7 @@ create_invite_token_for_admin() ->
 %% @private
 -spec onezone_error(http_client:code(), binary()) -> errors:error().
 onezone_error(Code, BodyJson) ->
-    % Onezone sends its error under the key "error", as zone_rest/5 reads it
+    % Onezone sends its error under the key "error"
     try json_utils:decode(BodyJson) of
         #{<<"error">> := ErrorJson} -> errors:from_json(ErrorJson);
         _ -> unexpected_onezone_answer(Code, BodyJson)
@@ -296,13 +296,10 @@ zone_rest(Method, Auth, URNFormat, FormatArgs) ->
 zone_rest(Method, Auth, URNFormat, FormatArgs, Body) ->
     URN = str_utils:format(URNFormat, FormatArgs),
     case oz_endpoint:request(Auth, URN, Method, Body) of
-        {ok, Code, _, RespBodyJson} ->
-            case json_utils:decode(RespBodyJson) of
-                #{<<"error">> := Error} when Code >= 400 ->
-                    errors:from_json(Error);
-                RespBody ->
-                    {ok, onepanel_utils:convert(RespBody, {keys, atom})}
-            end;
+        {ok, Code, _, RespBodyJson} when Code >= 400 ->
+            onezone_error(Code, RespBodyJson);
+        {ok, _, _, RespBodyJson} ->
+            {ok, onepanel_utils:convert(json_utils:decode(RespBodyJson), {keys, atom})};
         {error, _} ->
             ?ERR_NO_CONNECTION_TO_ONEZONE(?err_ctx(), service_oneprovider:get_oz_domain())
     end.

@@ -19,6 +19,7 @@
 -include_lib("eunit/include/eunit.hrl").
 
 -define(PROVIDER_ID, <<"provider-id">>).
+-define(CLUSTER_ID, <<"cluster-id">>).
 % ctool's http/codes.hrl has no macro for it
 -define(HTTP_502_BAD_GATEWAY, 502).
 
@@ -83,6 +84,46 @@ service_unavailable_with_an_error_is_that_error() ->
     ?assertThrow(?ERR_SERVICE_UNAVAILABLE, fetch()).
 
 
+% get_details/2 stands for the calls that go through zone_rest/5
+get_details_test_() ->
+    {foreach,
+        fun start/0,
+        fun stop/1,
+        [
+            {"cluster's details are read", fun details_are_read/0},
+            {"error of a 403 is returned", fun details_return_the_error_of_a_403/0},
+            {"500 without an error is no cluster", fun details_of_a_500_without_an_error_are_no_cluster/0},
+            {"proxy's page is no connection to Onezone",
+                fun details_behind_a_proxy_page_are_no_connection_to_onezone/0}
+        ]
+    }.
+
+
+details_are_read() ->
+    mock_zone_rest_body(?HTTP_200_OK, json_utils:encode(#{<<"type">> => <<"oneprovider">>})),
+    ?assertEqual(
+        {ok, #{type => <<"oneprovider">>, id => ?CLUSTER_ID, serviceId => ?CLUSTER_ID}},
+        get_details()
+    ).
+
+
+details_return_the_error_of_a_403() ->
+    mock_zone_rest_body(?HTTP_403_FORBIDDEN, error_body(?ERR_FORBIDDEN)),
+    ?assertMatch(?ERR_FORBIDDEN, get_details()).
+
+
+details_of_a_500_without_an_error_are_no_cluster() ->
+    mock_zone_rest_body(?HTTP_500_INTERNAL_SERVER_ERROR, <<>>),
+    ?assertMatch(?ERR_INTERNAL_SERVER_ERROR(_), get_details()).
+
+
+details_behind_a_proxy_page_are_no_connection_to_onezone() ->
+    mock_zone_rest_body(?HTTP_502_BAD_GATEWAY, <<"<html><body>Bad Gateway</body></html>">>),
+    meck:new(service_oneprovider, [non_strict]),
+    meck:expect(service_oneprovider, get_oz_domain, fun() -> <<"zone.example.com">> end),
+    ?assertMatch(?ERR_NO_CONNECTION_TO_ONEZONE(<<"zone.example.com">>), get_details()).
+
+
 %%%===================================================================
 %%% Internal functions
 %%%===================================================================
@@ -98,15 +139,27 @@ stop(_) ->
 
 
 mock_onezone_answer(Code, Error) ->
+    mock_onezone_body(Code, error_body(Error)).
+
+
+error_body(Error) ->
     % Onezone sends its error under the key "error" (rest_handler:send_error_response/2)
-    mock_onezone_body(Code, json_utils:encode(#{<<"error">> => errors:to_json(Error)})).
+    json_utils:encode(#{<<"error">> => errors:to_json(Error)}).
 
 
 mock_onezone_body(Code, Body) ->
     meck:expect(oz_endpoint, request, fun(_, _, get) -> {ok, Code, #{}, Body} end).
 
 
+mock_zone_rest_body(Code, Body) ->
+    meck:expect(oz_endpoint, request, fun(_, _, get, _) -> {ok, Code, #{}, Body} end).
+
+
 fetch() ->
     clusters:fetch_remote_provider_info({rest, rest_auth}, ?PROVIDER_ID).
+
+
+get_details() ->
+    clusters:get_details({rest, rest_auth}, ?CLUSTER_ID).
 
 -endif.
