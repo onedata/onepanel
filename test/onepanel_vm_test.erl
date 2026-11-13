@@ -31,7 +31,8 @@ onepanel_vm_test_() ->
             fun read_should_pass_errors/1,
             fun write_should_append_value/1,
             fun write_should_replace_value/1,
-            fun write_should_pass_errors/1
+            fun write_should_pass_errors/1,
+            fun write_should_pass_errors_of_writing/1
         ]
     }.
 
@@ -90,6 +91,11 @@ write_should_pass_errors(_) ->
     ?_assertThrow(?ERR_FILE_ACCESS(<<"p2">>, enoent),
         onepanel_vm:write(<<"k1">>, <<"v1">>, "p2")).
 
+
+write_should_pass_errors_of_writing(_) ->
+    ?_assertThrow(?ERR_FILE_ACCESS(<<"p3">>, ?EACCES),
+        onepanel_vm:write(<<"k1">>, <<"v1">>, "p3")).
+
 %%%===================================================================
 %%% Test fixtures
 %%%===================================================================
@@ -98,7 +104,7 @@ start() ->
     meck:new([file], [unstick, passthrough]),
 
     meck:expect(file, read_file, fun
-        ("p1") ->
+        (Path) when Path == "p1"; Path == "p3" ->
             {ok, <<
                 "-k1 v1\n"
                 "-k2 v2\n"
@@ -112,6 +118,8 @@ start() ->
         ("p1", Content) ->
             self() ! {ok, Content},
             ok;
+        ("p3", _Content) ->
+            {error, ?EACCES};
         (Path, Content) ->
             meck:passthrough([Path, Content])
     end),

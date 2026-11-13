@@ -73,6 +73,8 @@ onepanel_env_test_() ->
             {"read_should_log_only_where_a_syntax_error_is", fun read_should_log_only_where_a_syntax_error_is/0},
             {"upgrade_app_config_should_report_syntax_error_as_einval",
                 fun upgrade_app_config_should_report_syntax_error_as_einval/0},
+            {"upgrade_app_config_should_pass_errors_of_the_backup",
+                fun upgrade_app_config_should_pass_errors_of_the_backup/0},
             {"write_should_append_value", fun write_should_prepend_value/0},
             {"write_should_replace_value", fun write_should_replace_value/0},
             {"rename_should_rename_key", fun rename_should_rename_key/0},
@@ -144,6 +146,15 @@ read_should_log_only_where_a_syntax_error_is() ->
 upgrade_app_config_should_report_syntax_error_as_einval() ->
     ?assertThrow(?ERR_FILE_ACCESS(<<"p3">>, ?EINVAL),
         onepanel_env:upgrade_app_config(service4, [[a1, k1]])).
+
+
+upgrade_app_config_should_pass_errors_of_the_backup() ->
+    meck:expect(file, rename, fun
+        ("p1", _Backup) -> {error, ?EACCES};
+        (Source, Target) -> meck:passthrough([Source, Target])
+    end),
+    ?assertThrow(?ERR_FILE_ACCESS(<<"p1.bak">>, ?EACCES),
+        onepanel_env:upgrade_app_config(service5, [[a1, k1]])).
 
 
 write_should_prepend_value() ->
@@ -303,6 +314,8 @@ start() ->
         (service3_generated_config_file) -> "/nonexistent/p3";
         (service4_legacy_config_file) -> "p3";
         (service4_generated_config_file) -> "p1";
+        (service5_legacy_config_file) -> "p1";
+        (service5_generated_config_file) -> "p1";
         (Variable) -> meck:passthrough([Variable])
     end),
 
