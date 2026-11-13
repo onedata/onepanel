@@ -36,10 +36,11 @@
 -define(IDENTITY_TOKEN_CACHE_KEY, identity_token_cache).
 -define(PRIVILEGES_CACHE_KEY(OnezoneUserId), {privileges, OnezoneUserId}).
 -define(ONEZONE_AUTH_CACHE_CACHE_TTL, onepanel_env:get(onezone_auth_cache_ttl_seconds, ?APP_NAME, 0)).
-% Bad Gateway, Service Unavailable and Gateway Timeout: what a proxy in front
-% of Onezone answers, with a page of its own, while Onezone is down
+% what a proxy in front of Onezone answers, with a page of its own, while
+% Onezone is down
 -define(is_gateway_error(Code),
-    (Code == 502 orelse Code == ?HTTP_503_SERVICE_UNAVAILABLE orelse Code == 504)
+    (Code == ?HTTP_502_BAD_GATEWAY orelse Code == ?HTTP_503_SERVICE_UNAVAILABLE orelse
+        Code == ?HTTP_504_GATEWAY_TIMEOUT)
 ).
 % the body is logged on every failed request, so only its start
 -define(MAX_LOGGED_BODY_SIZE, 1024).

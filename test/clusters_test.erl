@@ -20,8 +20,6 @@
 
 -define(PROVIDER_ID, <<"provider-id">>).
 -define(CLUSTER_ID, <<"cluster-id">>).
-% ctool's http/codes.hrl has no macro for it
--define(HTTP_502_BAD_GATEWAY, 502).
 
 
 fetch_remote_provider_info_test_() ->
@@ -83,7 +81,7 @@ proxy_page_is_no_connection_to_onezone() ->
     lists:foreach(fun(Code) ->
         mock_onezone_body(Code, <<"<html><body>Proxy error</body></html>">>),
         ?assertThrow(?ERR_NO_CONNECTION_TO_ONEZONE(<<"zone.example.com">>), fetch())
-    end, [?HTTP_502_BAD_GATEWAY, ?HTTP_503_SERVICE_UNAVAILABLE, 504]).
+    end, [?HTTP_502_BAD_GATEWAY, ?HTTP_503_SERVICE_UNAVAILABLE, ?HTTP_504_GATEWAY_TIMEOUT]).
 
 
 service_unavailable_with_an_error_is_that_error() ->
