@@ -19,6 +19,8 @@
 -include_lib("eunit/include/eunit.hrl").
 
 -define(PROVIDER_ID, <<"provider-id">>).
+% ctool's http/codes.hrl has no macro for it
+-define(HTTP_502_BAD_GATEWAY, 502).
 
 
 fetch_remote_provider_info_test_() ->
@@ -28,7 +30,13 @@ fetch_remote_provider_info_test_() ->
         [
             {"error of a 403 is read under its key", fun error_of_403_is_read_under_its_key/0},
             {"error of another code is read too", fun error_of_another_code_is_read_too/0},
-            {"404 stays not found", fun not_found_stays_not_found/0}
+            {"404 stays not found", fun not_found_stays_not_found/0},
+            {"500 without an error is reported with its code",
+                fun answer_without_an_error_is_reported_with_its_code/0},
+            {"proxy's page is no connection to Onezone",
+                fun proxy_page_is_no_connection_to_onezone/0},
+            {"503 with Onezone's error is that error",
+                fun service_unavailable_with_an_error_is_that_error/0}
         ]
     }.
 
@@ -49,6 +57,32 @@ not_found_stays_not_found() ->
     ?assertThrow(?ERROR_NOT_FOUND, fetch()).
 
 
+answer_without_an_error_is_reported_with_its_code() ->
+    % Onezone answers its own crash with a bare 500
+    mock_onezone_body(?HTTP_500_INTERNAL_SERVER_ERROR, <<>>),
+    meck:new(onedata_logger, [passthrough, no_link]),
+    meck:expect(onedata_logger, should_log, fun(_Loglevel) -> true end),
+    meck:expect(onedata_logger, log, fun(_Loglevel, _Metadata, Log) ->
+        self() ! {logged, lists:flatten(Log)},
+        ok
+    end),
+    ?assertThrow(?ERR_INTERNAL_SERVER_ERROR(_), fetch()),
+    Log = receive {logged, Logged} -> Logged after 0 -> no_log end,
+    ?assertNotEqual(nomatch, string:find(Log, "Onezone answered 500")).
+
+
+proxy_page_is_no_connection_to_onezone() ->
+    mock_onezone_body(?HTTP_502_BAD_GATEWAY, <<"<html><body>Bad Gateway</body></html>">>),
+    meck:new(service_oneprovider, [non_strict]),
+    meck:expect(service_oneprovider, get_oz_domain, fun() -> <<"zone.example.com">> end),
+    ?assertThrow(?ERR_NO_CONNECTION_TO_ONEZONE(<<"zone.example.com">>), fetch()).
+
+
+service_unavailable_with_an_error_is_that_error() ->
+    mock_onezone_answer(?HTTP_503_SERVICE_UNAVAILABLE, ?ERR_SERVICE_UNAVAILABLE),
+    ?assertThrow(?ERR_SERVICE_UNAVAILABLE, fetch()).
+
+
 %%%===================================================================
 %%% Internal functions
 %%%===================================================================
@@ -65,7 +99,10 @@ stop(_) ->
 
 mock_onezone_answer(Code, Error) ->
     % Onezone sends its error under the key "error" (rest_handler:send_error_response/2)
-    Body = json_utils:encode(#{<<"error">> => errors:to_json(Error)}),
+    mock_onezone_body(Code, json_utils:encode(#{<<"error">> => errors:to_json(Error)})).
+
+
+mock_onezone_body(Code, Body) ->
     meck:expect(oz_endpoint, request, fun(_, _, get) -> {ok, Code, #{}, Body} end).
 
 

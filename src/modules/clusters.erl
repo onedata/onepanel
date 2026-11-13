@@ -36,6 +36,12 @@
 -define(IDENTITY_TOKEN_CACHE_KEY, identity_token_cache).
 -define(PRIVILEGES_CACHE_KEY(OnezoneUserId), {privileges, OnezoneUserId}).
 -define(ONEZONE_AUTH_CACHE_CACHE_TTL, onepanel_env:get(onezone_auth_cache_ttl_seconds, ?APP_NAME, 0)).
+% Bad Gateway, Service Unavailable and Gateway Timeout: what a proxy in front
+% of Onezone answers, with a page of its own, while Onezone is down
+-define(is_gateway_error(Code),
+    (Code == 502 orelse Code == ?HTTP_503_SERVICE_UNAVAILABLE orelse Code == 504)
+).
+-define(LOGGED_BODY_PREFIX_BYTES, 200).
 
 
 %%%===================================================================
@@ -209,10 +215,8 @@ fetch_remote_provider_info({rest, RestAuth}, ProviderId) ->
             format_provider_info(json_utils:decode(BodyJson));
         {ok, ?HTTP_404_NOT_FOUND, _, _} ->
             throw(?ERROR_NOT_FOUND);
-        {ok, _, _, BodyJson} ->
-            % Onezone sends its error under the key "error", as zone_rest/5 reads it
-            #{<<"error">> := ErrorJson} = json_utils:decode(BodyJson),
-            throw(errors:from_json(ErrorJson));
+        {ok, Code, _, BodyJson} ->
+            throw(onezone_error(Code, BodyJson));
         {error, _} ->
             throw(?ERR_NO_CONNECTION_TO_ONEZONE(?err_ctx(), service_oneprovider:get_oz_domain()))
     end.
@@ -250,6 +254,26 @@ create_invite_token_for_admin() ->
 %%%===================================================================
 %%% Internal functions
 %%%===================================================================
+
+%% @private
+-spec onezone_error(http_client:code(), binary()) -> errors:error().
+onezone_error(Code, BodyJson) ->
+    % Onezone sends its error under the key "error", as zone_rest/5 reads it
+    try json_utils:decode(BodyJson) of
+        #{<<"error">> := ErrorJson} -> errors:from_json(ErrorJson);
+        _ -> unexpected_onezone_answer(Code, BodyJson)
+    catch _:_ ->
+        unexpected_onezone_answer(Code, BodyJson)
+    end.
+
+%% @private
+-spec unexpected_onezone_answer(http_client:code(), binary()) -> errors:error().
+unexpected_onezone_answer(Code, _BodyJson) when ?is_gateway_error(Code) ->
+    ?ERR_NO_CONNECTION_TO_ONEZONE(?err_ctx(), service_oneprovider:get_oz_domain());
+unexpected_onezone_answer(Code, BodyJson) ->
+    % such as Onezone's own crash, a 500 with an empty body
+    BodyPrefix = binary:part(BodyJson, 0, min(byte_size(BodyJson), ?LOGGED_BODY_PREFIX_BYTES)),
+    ?report_internal_server_error("Onezone answered ~B with no error: ~tp", [Code, BodyPrefix]).
 
 %% @private
 -spec zone_rest(Auth :: oz_plugin:auth(),
