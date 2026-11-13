@@ -347,9 +347,10 @@ distribute_file(Hosts, Path) ->
 %%--------------------------------------------------------------------
 %% @doc Returns the fileAccess error of a failed operation on Path, raised
 %% where ErrorCtx was built; ?FILE_ACCESS_ERROR builds it there.
-%% A syntax error of file:consult/1, {Line, Module, Term}, is no errno: it is
-%% reported as einval, and only its place is logged, since Term may quote the
-%% file, a password included.
+%% A reason that is no errno is reported as einval and logged: a syntax error
+%% of file:consult/1, {Line, Module, Term}, by its place alone, since Term may
+%% quote the file, a password included; any other, such as the tokens that
+%% file:consult/1 gives for a file it can't read as text, as it is.
 %% @end
 %%--------------------------------------------------------------------
 -spec file_access_error(od_error:ctx(), file:name_all(), term()) -> errors:error().
@@ -357,4 +358,10 @@ file_access_error(ErrorCtx, Path, {Line, Module, _Term}) ->
     ?warning("Cannot parse ~ts: ~w error at line ~w", [Path, Module, Line]),
     ?ERR_FILE_ACCESS(ErrorCtx, str_utils:to_binary(Path), ?EINVAL);
 file_access_error(ErrorCtx, Path, Reason) ->
-    ?ERR_FILE_ACCESS(ErrorCtx, str_utils:to_binary(Path), Reason).
+    case errors:is_posix_code(Reason) of
+        true ->
+            ?ERR_FILE_ACCESS(ErrorCtx, str_utils:to_binary(Path), Reason);
+        false ->
+            ?warning("Cannot read ~ts: ~w", [Path, Reason]),
+            ?ERR_FILE_ACCESS(ErrorCtx, str_utils:to_binary(Path), ?EINVAL)
+    end.

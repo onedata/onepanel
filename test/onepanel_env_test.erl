@@ -71,6 +71,8 @@ onepanel_env_test_() ->
             {"read_should_pass_errors", fun read_should_pass_errors/0},
             {"read_should_report_syntax_error_as_einval", fun read_should_report_syntax_error_as_einval/0},
             {"read_should_log_only_where_a_syntax_error_is", fun read_should_log_only_where_a_syntax_error_is/0},
+            {"read_should_report_a_reason_that_is_no_errno_as_einval",
+                fun read_should_report_a_reason_that_is_no_errno_as_einval/0},
             {"upgrade_app_config_should_report_syntax_error_as_einval",
                 fun upgrade_app_config_should_report_syntax_error_as_einval/0},
             {"upgrade_app_config_should_pass_errors_of_the_backup",
@@ -141,6 +143,20 @@ read_should_log_only_where_a_syntax_error_is() ->
         ?assertEqual(nomatch, string:find(Log, lists:sublist(?PASSWORD, 16))),
         ?assertNotEqual(nomatch, string:find(Log, "line 3"))
     end, ["p4", "p5"]).
+
+
+read_should_report_a_reason_that_is_no_errno_as_einval() ->
+    meck:new(onedata_logger, [passthrough, no_link]),
+    meck:expect(onedata_logger, should_log, fun(_Loglevel) -> true end),
+    meck:expect(onedata_logger, log, fun(_Loglevel, _Metadata, Log) ->
+        self() ! {logged, lists:flatten(Log)},
+        ok
+    end),
+    Error = try onepanel_env:read([a1], "p6") catch throw:Thrown -> Thrown end,
+    ?assertMatch(?ERR_FILE_ACCESS(<<"p6">>, ?EINVAL), Error),
+    ?assertMatch(#{<<"details">> := #{<<"errno">> := <<"einval">>}}, errors:to_json(Error)),
+    Log = receive {logged, Logged} -> Logged after 0 -> no_log end,
+    ?assertNotEqual(nomatch, string:find(Log, "p6: tokens")).
 
 
 upgrade_app_config_should_report_syntax_error_as_einval() ->
@@ -286,6 +302,8 @@ start() ->
             "p3" -> {error, {3, erl_parse, ["syntax error before: ", "'.'"]}};
             "p4" -> {error, {3, erl_parse, ["syntax error before: ", "\"" ?PASSWORD "\""]}};
             "p5" -> {error, {3, erl_scan, {string, $", lists:sublist(?PASSWORD, 16)}}};
+            % as OTP 26 answers for a file saved as UTF-16
+            "p6" -> {error, tokens};
             Path -> meck:passthrough([Path])
         end
     end),
