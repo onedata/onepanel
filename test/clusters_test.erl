@@ -34,6 +34,7 @@ fetch_remote_provider_info_test_() ->
             {"404 stays not found", fun not_found_stays_not_found/0},
             {"500 without an error is reported with its code",
                 fun answer_without_an_error_is_reported_with_its_code/0},
+            {"long answer is logged truncated", fun long_answer_is_logged_truncated/0},
             {"proxy's page of 502, 503 or 504 is no connection to Onezone",
                 fun proxy_page_is_no_connection_to_onezone/0},
             {"503 with Onezone's error is that error",
@@ -61,15 +62,19 @@ not_found_stays_not_found() ->
 answer_without_an_error_is_reported_with_its_code() ->
     % Onezone answers its own crash with a bare 500
     mock_onezone_body(?HTTP_500_INTERNAL_SERVER_ERROR, <<>>),
-    meck:new(onedata_logger, [passthrough, no_link]),
-    meck:expect(onedata_logger, should_log, fun(_Loglevel) -> true end),
-    meck:expect(onedata_logger, log, fun(_Loglevel, _Metadata, Log) ->
-        self() ! {logged, lists:flatten(Log)},
-        ok
-    end),
+    capture_logs(),
     ?assertThrow(?ERR_INTERNAL_SERVER_ERROR(_), fetch()),
-    Log = receive {logged, Logged} -> Logged after 0 -> no_log end,
-    ?assertNotEqual(nomatch, string:find(Log, "Onezone answered 500")).
+    ?assertNotEqual(nomatch, string:find(logged(), "Onezone answered 500")).
+
+
+long_answer_is_logged_truncated() ->
+    Page = <<"<html>", (binary:copy(<<"x">>, 2000))/binary, "</html>">>,
+    mock_onezone_body(?HTTP_500_INTERNAL_SERVER_ERROR, Page),
+    capture_logs(),
+    ?assertThrow(?ERR_INTERNAL_SERVER_ERROR(_), fetch()),
+    Log = logged(),
+    ?assertNotEqual(nomatch, string:find(Log, "[truncated]")),
+    ?assertEqual(nomatch, string:find(Log, "</html>")).
 
 
 proxy_page_is_no_connection_to_onezone() ->
@@ -142,6 +147,20 @@ stop(_) ->
 
 mock_onezone_answer(Code, Error) ->
     mock_onezone_body(Code, error_body(Error)).
+
+
+capture_logs() ->
+    meck:new(onedata_logger, [passthrough, no_link]),
+    meck:expect(onedata_logger, should_log, fun(_Loglevel) -> true end),
+    % the decoding of a page that isn't JSON logs at debug first
+    meck:expect(onedata_logger, log, fun
+        (error, _Metadata, Log) -> self() ! {logged, lists:flatten(Log)}, ok;
+        (_Loglevel, _Metadata, _Log) -> ok
+    end).
+
+
+logged() ->
+    receive {logged, Logged} -> Logged after 0 -> no_log end.
 
 
 error_body(Error) ->

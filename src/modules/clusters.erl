@@ -41,7 +41,8 @@
 -define(is_gateway_error(Code),
     (Code == 502 orelse Code == ?HTTP_503_SERVICE_UNAVAILABLE orelse Code == 504)
 ).
--define(LOGGED_BODY_PREFIX_BYTES, 200).
+% the body is logged on every failed request, so only its start
+-define(MAX_LOGGED_BODY_SIZE, 1024).
 
 
 %%%===================================================================
@@ -272,8 +273,8 @@ unexpected_onezone_answer(Code, _BodyJson) when ?is_gateway_error(Code) ->
     ?ERR_NO_CONNECTION_TO_ONEZONE(?err_ctx(), service_oneprovider:get_oz_domain());
 unexpected_onezone_answer(Code, BodyJson) ->
     % such as Onezone's own crash, a 500 with an empty body
-    BodyPrefix = binary:part(BodyJson, 0, min(byte_size(BodyJson), ?LOGGED_BODY_PREFIX_BYTES)),
-    ?report_internal_server_error("Onezone answered ~B with no error: ~tp", [Code, BodyPrefix]).
+    BodySample = str_utils:truncate_overflow(BodyJson, ?MAX_LOGGED_BODY_SIZE),
+    ?report_internal_server_error("Onezone answered ~B with no error: ~tp", [Code, BodySample]).
 
 %% @private
 -spec zone_rest(Auth :: oz_plugin:auth(),
