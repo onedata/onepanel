@@ -16,6 +16,8 @@
 
 -include("middleware_test.hrl").
 
+%% Routes
+-export([routes/0, handler_of/1, routed_handlers/0]).
 %% Fixture
 -export([setup/1, teardown/1, reset/1]).
 %% Requests
@@ -24,6 +26,51 @@
 -export([mock_process/2, input_given_to_process/1]).
 
 -type result() :: ok | {ok, #rest_resp{}} | errors:error().
+-type route() :: {onedata:cluster_type(), rest_handler:method(), Path :: binary()}.
+
+-export_type([route/0]).
+
+-define(CLUSTER_TYPES, [oneprovider, onezone]).
+
+
+%%%===================================================================
+%%% Routes
+%%%===================================================================
+
+
+%%--------------------------------------------------------------------
+%% @doc
+%% Returns every REST route of both cluster types, in the order the listener
+%% gives them. A route served in both appears twice.
+%% @end
+%%--------------------------------------------------------------------
+-spec routes() -> [{route(), #rest_req{}}].
+routes() ->
+    [{{ClusterType, Method, Path}, RestReq}
+        || ClusterType <- ?CLUSTER_TYPES,
+           {Path, RestReq = #rest_req{method = Method}} <- https_listener:rest_routes(ClusterType)].
+
+
+%%--------------------------------------------------------------------
+%% @doc
+%% Returns the handler that the router gives for a route. The router matches
+%% no value that a path binding supplies, so none is needed.
+%% @end
+%%--------------------------------------------------------------------
+-spec handler_of(#rest_req{}) -> middleware_handler_behaviour:t() | undefined.
+handler_of(RestReq) ->
+    #onp_req_ctx{operation = Operation, gri = Gri} =
+        rest_handler:build_req_ctx(RestReq, #{}, ?GUEST_CLIENT),
+    case middleware_router:resolve_handler(Operation, Gri) of
+        {true, Handler} -> Handler;
+        false -> undefined
+    end.
+
+
+-spec routed_handlers() -> [middleware_handler_behaviour:t()].
+routed_handlers() ->
+    lists:usort([Handler || {_Route, RestReq} <- routes(),
+        (Handler = handler_of(RestReq)) /= undefined]).
 
 
 %%%===================================================================

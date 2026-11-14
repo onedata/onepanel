@@ -15,8 +15,6 @@
 
 -include("middleware_test.hrl").
 
--define(CLUSTER_TYPES, [oneprovider, onezone]).
-
 -define(HANDLER_BEHAVIOUR, middleware_handler_behaviour).
 -define(HANDLER_NAME_SUFFIX, "_middleware_handler").
 -define(MANDATORY_CALLBACKS, [
@@ -39,11 +37,11 @@ every_route_has_a_handler_test() ->
 
 
 every_handler_is_reached_by_a_route_test() ->
-    ?assertEqual([], handlers() -- routed_handlers()).
+    ?assertEqual([], handlers() -- middleware_test_utils:routed_handlers()).
 
 
 every_routed_handler_declares_the_behaviour_test() ->
-    ?assertEqual([], routed_handlers() -- handlers()).
+    ?assertEqual([], middleware_test_utils:routed_handlers() -- handlers()).
 
 
 handlers_and_only_handlers_are_named_as_handlers_test() ->
@@ -53,7 +51,7 @@ handlers_and_only_handlers_are_named_as_handlers_test() ->
 
 
 no_two_routes_share_a_method_and_a_path_test() ->
-    Routes = [Route || {Route, _RestReq} <- routes()],
+    Routes = [Route || {Route, _RestReq} <- middleware_test_utils:routes()],
     ?assertEqual([], Routes -- lists:usort(Routes)).
 
 
@@ -61,7 +59,7 @@ handler_routed_in_one_cluster_type_refuses_the_other_test_() ->
     [{"in " ++ atom_to_list(OtherType), fun() ->
         onepanel_env:set(cluster_type, OtherType),
         ?assertEqual([], [Handler || {Handler, RestReq} <- routed_only_in(ClusterType, OtherType),
-            Handler:supported_interfaces(req_ctx(RestReq)) /= false])
+            Handler:supported_interfaces(any_req_ctx(RestReq)) /= false])
     end} || {ClusterType, OtherType} <- [{oneprovider, onezone}, {onezone, oneprovider}]].
 
 
@@ -93,22 +91,9 @@ every_handler_exports_the_mandatory_callbacks_test() ->
 
 
 %% @private
--spec routes() -> [{{onedata:cluster_type(), rest_handler:method(), binary()}, #rest_req{}}].
-routes() ->
-    [{{ClusterType, Method, Path}, RestReq}
-        || ClusterType <- ?CLUSTER_TYPES,
-           {Path, RestReq = #rest_req{method = Method}} <- https_listener:rest_routes(ClusterType)].
-
-
-%% @private
 routes_with_handlers() ->
-    [{Route, RestReq, handler_of(RestReq)} || {Route, RestReq} <- routes()].
-
-
-%% @private
-routed_handlers() ->
-    lists:usort([Handler
-        || {_Route, _RestReq, Handler} <- routes_with_handlers(), Handler /= undefined]).
+    [{Route, RestReq, middleware_test_utils:handler_of(RestReq)}
+        || {Route, RestReq} <- middleware_test_utils:routes()].
 
 
 %% @private
@@ -126,19 +111,8 @@ routed_only_in(ClusterType, OtherType) ->
 
 
 %% @private
-handler_of(RestReq) ->
-    #onp_req_ctx{operation = Operation, gri = Gri} = req_ctx(RestReq),
-    case middleware_router:resolve_handler(Operation, Gri) of
-        {true, Handler} -> Handler;
-        false -> undefined
-    end.
-
-
-%% @private
-%% The router matches no value that a binding supplies, and the callbacks
-%% called here read no client, so the bindings stay unresolved and the client
-%% is any.
-req_ctx(RestReq) ->
+%% A context for a callback that reads neither the bindings nor the client.
+any_req_ctx(RestReq) ->
     rest_handler:build_req_ctx(RestReq, #{}, ?GUEST_CLIENT).
 
 
