@@ -29,7 +29,7 @@
 -type t() :: ?MODULE.
 -type input() :: undefined.
 -type state() :: #onp_req_state{input :: input()}.
--type output() :: term().
+-type output() :: undefined.
 
 -export_type([t/0, input/0, state/0, output/0]).
 

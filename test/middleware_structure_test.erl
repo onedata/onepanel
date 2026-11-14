@@ -63,6 +63,11 @@ handler_takes_an_input_exactly_when_its_route_has_a_body_spec_test() ->
            Handler /= undefined, declares_no(input, Handler) /= (BodySpec == #{})]).
 
 
+handler_translates_an_output_exactly_when_it_declares_one_test() ->
+    ?assertEqual([], [Handler || Handler <- handlers(),
+        declares_no(output, Handler) == exports(Handler, {translate_output, 2})]).
+
+
 handler_types_aggregate_exactly_the_handlers_test_() ->
     [{atom_to_list(Type), ?_assertEqual(handlers(), aggregated_in(Type))}
         || Type <- ?AGGREGATED_TYPES].
@@ -71,7 +76,7 @@ handler_types_aggregate_exactly_the_handlers_test_() ->
 every_handler_exports_the_mandatory_callbacks_test() ->
     ?assertEqual([], [{Handler, Callback}
         || Handler <- handlers(), Callback <- ?MANDATORY_CALLBACKS,
-           not lists:member(Callback, Handler:module_info(exports))]).
+           not exports(Handler, Callback)]).
 
 
 %%%===================================================================
@@ -133,6 +138,11 @@ beam(Module) ->
 behaviours(Module) ->
     {ok, {Module, [{attributes, Attributes}]}} = beam_lib:chunks(beam(Module), [attributes]),
     proplists:get_value(behaviour, Attributes, []) ++ proplists:get_value(behavior, Attributes, []).
+
+
+%% @private
+exports(Module, Function) ->
+    lists:member(Function, Module:module_info(exports)).
 
 
 %% @private
