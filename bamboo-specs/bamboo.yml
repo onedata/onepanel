@@ -60,7 +60,6 @@ stages:
         - api_common_internal
         - api_network
         - api_op_provider
-        - api_op_spaces_basic
         - api_op_storage_ceph_deprecated
         - api_op_storage_ceph
         - api_op_storage_glusterfs
@@ -98,6 +97,7 @@ stages:
         - service
         - service_onepanel
         - services
+        - space_support_op
   - Coverage report:
       manual: false
       final: false
@@ -379,13 +379,6 @@ api_op_provider:
     - <<: *ct_logs
       name: ct_logs_api_op_provider.tar.gz
 
-api_op_spaces_basic:
-  <<: *ct-onenv-job
-  key: SPAC
-  artifacts:
-    - <<: *ct_logs
-      name: ct_logs_api_op_spaces_basic.tar.gz
-
 api_op_storage_ceph_deprecated:
   <<: *ct-onenv-job
   key: APISTORAGECEPHDEPRECATED
@@ -582,6 +575,13 @@ le_oz:
     - <<: *ct_logs
       name: ct_logs_le_oz.tar.gz
 
+space_support_op:
+  <<: *ct-onenv-job
+  key: SPAC
+  artifacts:
+    - <<: *ct_logs
+      name: ct_logs_space_support_op.tar.gz
+
 model: &ct-job
   key: MOD
   other: *common-opts
@@ -728,7 +728,6 @@ Coverage report:
     - artifact: ct_logs_api_common_internal.tar.gz
     - artifact: ct_logs_api_network.tar.gz
     - artifact: ct_logs_api_op_provider.tar.gz
-    - artifact: ct_logs_api_op_spaces_basic.tar.gz
     - artifact: ct_logs_api_op_storage_ceph_deprecated.tar.gz
     - artifact: ct_logs_api_op_storage_ceph.tar.gz
     - artifact: ct_logs_api_op_storage_glusterfs.tar.gz
@@ -767,4 +766,5 @@ Coverage report:
     - artifact: ct_logs_service.tar.gz
     - artifact: ct_logs_service_onepanel.tar.gz
     - artifact: ct_logs_services.tar.gz
+    - artifact: ct_logs_space_support_op.tar.gz
 ...
