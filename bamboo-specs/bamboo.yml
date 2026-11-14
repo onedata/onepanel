@@ -52,6 +52,7 @@ stages:
         - _Codetag Tracker
         - _Dialyze
         - _Unit Test
+        - api_authentication
         - api_common_cluster
         - api_common_current_user
         - api_common_emergency_passphrase
@@ -328,6 +329,13 @@ api_common_cluster: &ct-onenv-job
   requirements:
     - minikube
   artifact-subscriptions: *artifact-onepanel
+
+api_authentication:
+  <<: *ct-onenv-job
+  key: APIAUTHENTICATION
+  artifacts:
+    - <<: *ct_logs
+      name: ct_logs_api_authentication.tar.gz
 
 api_common_current_user:
   <<: *ct-onenv-job
@@ -712,6 +720,7 @@ Coverage report:
   artifact-subscriptions:
     - artifact: onepanel.tar.gz
     - artifact: cover_eunit.tar.gz
+    - artifact: ct_logs_api_authentication.tar.gz
     - artifact: ct_logs_api_common_cluster.tar.gz
     - artifact: ct_logs_api_common_current_user.tar.gz
     - artifact: ct_logs_api_common_emergency_passphrase.tar.gz
