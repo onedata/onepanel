@@ -55,6 +55,14 @@ no_two_routes_share_a_method_and_a_path_test() ->
     ?assertEqual([], Routes -- lists:usort(Routes)).
 
 
+every_binding_of_a_route_has_its_segment_in_the_path_test() ->
+    ?assertEqual([], [{Route, Binding}
+        || {Route = {_ClusterType, _Method, Path}, #rest_req{b_gri = BoundGri}}
+            <- middleware_test_utils:routes(),
+           Binding <- bindings(BoundGri),
+           not lists:member(<<":", (atom_to_binary(Binding))/binary>>, filename:split(Path))]).
+
+
 handler_routed_in_one_cluster_type_refuses_the_other_test_() ->
     [{"in " ++ atom_to_list(OtherType), fun() ->
         onepanel_env:set(cluster_type, OtherType),
@@ -108,6 +116,16 @@ routed_only_in(ClusterType, OtherType) ->
         [Handler || {Handler, _RestReq} <- RoutedIn(OtherType)],
         maps:from_list(RoutedIn(ClusterType))
     )).
+
+
+%% @private
+%% The names of the path bindings that a route's GRI takes its id and the
+%% value of its aspect from.
+bindings(#b_gri{id = Id, aspect = Aspect}) ->
+    [Name || ?BINDING(Name) <- [Id | case Aspect of
+        {_AspectName, Value} -> [Value];
+        _ -> []
+    end]].
 
 
 %% @private

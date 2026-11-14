@@ -36,7 +36,7 @@ routes() ->
             method = 'GET',
             b_gri = #b_gri{
                 type = onp_space,
-                id = ?BINDING(id),
+                id = undefined,
                 aspect = list,
                 scope = private
             },
