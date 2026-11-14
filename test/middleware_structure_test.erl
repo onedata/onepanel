@@ -57,6 +57,14 @@ no_two_routes_share_a_method_and_a_path_test() ->
     ?assertEqual([], Routes -- lists:usort(Routes)).
 
 
+handler_routed_in_one_cluster_type_refuses_the_other_test_() ->
+    [{"in " ++ atom_to_list(OtherType), fun() ->
+        onepanel_env:set(cluster_type, OtherType),
+        ?assertEqual([], [Handler || {Handler, RestReq} <- routed_only_in(ClusterType, OtherType),
+            Handler:supported_interfaces(req_ctx(RestReq)) /= false])
+    end} || {ClusterType, OtherType} <- [{oneprovider, onezone}, {onezone, oneprovider}]].
+
+
 handler_takes_an_input_exactly_when_its_route_has_a_body_spec_test() ->
     ?assertEqual([], [{Route, Handler}
         || {Route, #rest_req{data_spec = BodySpec}, Handler} <- routes_with_handlers(),
@@ -104,15 +112,34 @@ routed_handlers() ->
 
 
 %% @private
-%% The router matches no value that a binding supplies, so the bindings may
-%% stay unresolved.
+%% The handlers that have a route in one cluster type and none in the other,
+%% each with one of its routes.
+routed_only_in(ClusterType, OtherType) ->
+    RoutedIn = fun(Type) ->
+        [{Handler, RestReq} || {{T, _Method, _Path}, RestReq, Handler} <- routes_with_handlers(),
+            T == Type, Handler /= undefined]
+    end,
+    maps:to_list(maps:without(
+        [Handler || {Handler, _RestReq} <- RoutedIn(OtherType)],
+        maps:from_list(RoutedIn(ClusterType))
+    )).
+
+
+%% @private
 handler_of(RestReq) ->
-    #onp_req_ctx{operation = Operation, gri = Gri} =
-        rest_handler:build_req_ctx(RestReq, #{}, ?GUEST_CLIENT),
+    #onp_req_ctx{operation = Operation, gri = Gri} = req_ctx(RestReq),
     case middleware_router:resolve_handler(Operation, Gri) of
         {true, Handler} -> Handler;
         false -> undefined
     end.
+
+
+%% @private
+%% The router matches no value that a binding supplies, and the callbacks
+%% called here read no client, so the bindings stay unresolved and the client
+%% is any.
+req_ctx(RestReq) ->
+    rest_handler:build_req_ctx(RestReq, #{}, ?GUEST_CLIENT).
 
 
 %% @private

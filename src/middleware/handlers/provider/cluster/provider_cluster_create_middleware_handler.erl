@@ -41,9 +41,9 @@
 %%%===================================================================
 
 
--spec supported_interfaces(middleware_handler_behaviour:req_ctx()) -> {true, [rest]}.
+-spec supported_interfaces(middleware_handler_behaviour:req_ctx()) -> false | {true, [rest]}.
 supported_interfaces(_) ->
-    {true, [rest]}.
+    middleware_handler_utils:if_op_then([rest]).
 
 
 -spec service_availability_requirements(middleware_handler_behaviour:req_ctx()) -> false.
