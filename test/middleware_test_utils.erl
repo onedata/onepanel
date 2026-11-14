@@ -21,7 +21,7 @@
 %% Fixture
 -export([setup/1, teardown/1, reset/1]).
 %% Requests
--export([get/2, post/3, put/3, patch/3, delete/2, request/4]).
+-export([get/2, post/3, put/3, patch/3, delete/2, request/4, request/3]).
 %% Mocked process/1 of a handler
 -export([mock_process/2, input_given_to_process/1]).
 
@@ -157,6 +157,18 @@ delete(Path, Client) ->
 request(Method, Path, Client, Input) ->
     {RestReq, Bindings} = find_route(Method, Path),
     rest_handler:handle_request(RestReq, Bindings, Client, Input).
+
+
+%%--------------------------------------------------------------------
+%% @doc
+%% Makes a request with an input that the route's spec accepts, for a test of
+%% something other than the input.
+%% @end
+%%--------------------------------------------------------------------
+-spec request(rest_handler:method(), binary(), middleware:client()) -> result().
+request(Method, Path, Client) ->
+    {RestReq = #rest_req{data_spec = BodySpec}, Bindings} = find_route(Method, Path),
+    rest_handler:handle_request(RestReq, Bindings, Client, middleware_test_bodies:valid(BodySpec)).
 
 
 %%%===================================================================
