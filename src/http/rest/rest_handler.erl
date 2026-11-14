@@ -1,6 +1,6 @@
 %%%-------------------------------------------------------------------
 %%% @author Wojciech Geisler
-%%% @copyright (C) 2016 ACK CYFRONET AGH
+%%% @copyright (C) 2016 Onedata (onedata.org)
 %%% This software is released under the MIT license
 %%% cited in 'LICENSE.txt'.
 %%% @end
@@ -26,6 +26,7 @@
 -export([init/2, allowed_methods/2, content_types_accepted/2,
     content_types_provided/2, is_authorized/2, delete_resource/2]).
 -export([process_request/2]).
+-export([handle_request/4, build_req_ctx/3]).
 -export([send_response/2]).
 
 -type method() :: http_utils:method().
@@ -173,21 +174,11 @@ delete_resource(Req, State) ->
 %%--------------------------------------------------------------------
 -spec process_request(cowboy_req:req(), state()) ->
     {stop, cowboy_req:req(), state()}.
-process_request(Req, State = #state{client = Client, rest_req = #rest_req{
-    method = Method,
-    b_gri = GriWithBindings,
-    data_spec = InputSpec
-}}) ->
+process_request(Req, State = #state{client = Client, rest_req = #rest_req{} = RestReq}) ->
     try
-        OnpReqCtx = #onp_req_ctx{
-            interface = rest,
-            operation = method_to_operation(Method),
-            client = Client,
-            gri = resolve_gri_bindings(GriWithBindings, Req)
-        },
         {Req2, Input} = get_input(Req),
 
-        RestResp = case middleware:handle(OnpReqCtx, Input, InputSpec) of
+        RestResp = case handle_request(RestReq, cowboy_req:bindings(Req), Client, Input) of
             ok -> ?NO_CONTENT_REPLY;
             {ok, RestOutput} -> RestOutput;
             {error, _} = HandlerError -> rest_translator:error_response(HandlerError)
@@ -198,6 +189,40 @@ process_request(Req, State = #state{client = Client, rest_req = #rest_req{
         ErrorResp = rest_translator:error_response(Error),
         {stop, send_response(ErrorResp, Req), State}
     end.
+
+
+%%--------------------------------------------------------------------
+%% @doc
+%% Handles a REST request that has been taken off the wire: passes the
+%% middleware the request context, the input and the route's input spec.
+%% @end
+%%--------------------------------------------------------------------
+-spec handle_request(
+    #rest_req{},
+    cowboy_router:bindings(),
+    middleware:client(),
+    middleware_handler_behaviour:rest_input()
+) ->
+    ok | {ok, middleware_handler_behaviour:rest_output()} | errors:error().
+handle_request(RestReq = #rest_req{data_spec = InputSpec}, Bindings, Client, Input) ->
+    middleware:handle(build_req_ctx(RestReq, Bindings, Client), Input, InputSpec).
+
+
+%%--------------------------------------------------------------------
+%% @doc
+%% Builds the context of a request to a route from its path bindings and
+%% the client.
+%% @end
+%%--------------------------------------------------------------------
+-spec build_req_ctx(#rest_req{}, cowboy_router:bindings(), middleware:client()) ->
+    middleware_handler_behaviour:req_ctx().
+build_req_ctx(#rest_req{method = Method, b_gri = GriWithBindings}, Bindings, Client) ->
+    #onp_req_ctx{
+        interface = rest,
+        operation = method_to_operation(Method),
+        client = Client,
+        gri = resolve_gri_bindings(GriWithBindings, Bindings)
+    }.
 
 
 %%--------------------------------------------------------------------
@@ -291,12 +316,12 @@ handle_options(Req, State) ->
 %% that was sent with the request.
 %% @end
 %%--------------------------------------------------------------------
--spec resolve_gri_bindings(bound_gri(), cowboy_req:req()) ->
+-spec resolve_gri_bindings(bound_gri(), cowboy_router:bindings()) ->
     gri:gri().
-resolve_gri_bindings(#b_gri{type = Tp, id = Id, aspect = As, scope = Sc}, Req) ->
-    IdBinding = resolve_bindings(Id, Req),
+resolve_gri_bindings(#b_gri{type = Tp, id = Id, aspect = As, scope = Sc}, Bindings) ->
+    IdBinding = resolve_bindings(Id, Bindings),
     AspectBinding = case As of
-        {Atom, Asp} -> {Atom, resolve_bindings(Asp, Req)};
+        {Atom, Asp} -> {Atom, resolve_bindings(Asp, Bindings)};
         Atom -> Atom
     end,
     #gri{type = Tp, id = IdBinding, aspect = AspectBinding, scope = Sc}.
@@ -310,11 +335,11 @@ resolve_gri_bindings(#b_gri{type = Tp, id = Id, aspect = As, scope = Sc}, Req) -
 %% @end
 %%--------------------------------------------------------------------
 -spec resolve_bindings(binding() | {atom(), binding()} | term(),
-    cowboy_req:req()) -> binary() | {atom(), binary()}.
-resolve_bindings(?BINDING(Key), Req) ->
-    cowboy_req:binding(Key, Req);
+    cowboy_router:bindings()) -> binary() | {atom(), binary()}.
+resolve_bindings(?BINDING(Key), Bindings) ->
+    maps:get(Key, Bindings, undefined);
 
-resolve_bindings(Other, _Req) ->
+resolve_bindings(Other, _Bindings) ->
     Other.
 
 
