@@ -31,7 +31,8 @@
     {'PATCH', <<"/provider/spaces/space1">>},
     {'DELETE', <<"/provider/spaces/space1">>}
 ]).
--define(ENDPOINTS_OF_A_SUPPORTED_SPACE, [
+%% GET refuses an unsupported space too, but in process/1, which is mocked here.
+-define(ENDPOINTS_VALIDATING_THE_SPACE_SUPPORT, [
     {'PATCH', <<"/provider/spaces/space1">>},
     {'DELETE', <<"/provider/spaces/space1">>}
 ]).
@@ -125,11 +126,11 @@ support_of_a_space_is_revoked() ->
 %% @private
 modifying_and_revoking_need_the_space_to_be_supported() ->
     [{title("unsupported space", Endpoint), fun() ->
-        Error = ?ERR_SPACE_NOT_SUPPORTED_BY(<<"space1">>, <<"provider1">>),
+        Error = ?ERR_ON_NODES(?ERROR_NOT_FOUND, [<<"host1">>]),
         meck:expect(middleware_handler_utils, service_exec,
             fun(?SERVICE_OP, get_space_details, #{id := <<"space1">>}) -> throw(Error) end),
         ?assertEqual(Error, middleware_test_utils:request(Method, Path, ?ROOT_CLIENT))
-    end} || Endpoint = {Method, Path} <- ?ENDPOINTS_OF_A_SUPPORTED_SPACE].
+    end} || Endpoint = {Method, Path} <- ?ENDPOINTS_VALIDATING_THE_SPACE_SUPPORT].
 
 
 %% @private
