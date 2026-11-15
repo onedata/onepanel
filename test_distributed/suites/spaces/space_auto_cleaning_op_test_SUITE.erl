@@ -159,7 +159,7 @@ auto_cleaning_is_configured_partially(_Config) ->
 auto_cleaning_is_not_configured_without_file_popularity(_Config) ->
     SpaceId = create_and_support_space(),
 
-    assert_refused(
+    space_test_utils:assert_refused(
         ?ERR_ON_NODES(?ERR_FILE_POPULARITY_DISABLED, provider_hostnames()),
         configure_auto_cleaning(SpaceId, full_configuration())
     ),
@@ -170,7 +170,7 @@ target_above_the_threshold_is_refused(_Config) ->
     SpaceId = create_and_support_space(),
     enable_file_popularity(SpaceId),
 
-    assert_refused(
+    space_test_utils:assert_refused(
         ?ERR_ON_NODES(?ERR_BAD_VALUE_TOO_HIGH(<<"target">>, 2000), provider_hostnames()),
         configure_auto_cleaning(SpaceId, #{
             <<"enabled">> => true, <<"target">> => 2001, <<"threshold">> => 2000
@@ -183,7 +183,7 @@ threshold_above_the_support_size_is_refused(_Config) ->
     SpaceId = create_and_support_space(),
     enable_file_popularity(SpaceId),
 
-    assert_refused(
+    space_test_utils:assert_refused(
         ?ERR_ON_NODES(
             ?ERR_BAD_VALUE_TOO_HIGH(<<"threshold">>, ?SUPPORT_SIZE), provider_hostnames()
         ),
@@ -198,7 +198,7 @@ negative_target_is_refused(_Config) ->
     SpaceId = create_and_support_space(),
     enable_file_popularity(SpaceId),
 
-    assert_refused(
+    space_test_utils:assert_refused(
         ?ERR_ON_NODES(?ERR_BAD_VALUE_TOO_LOW(<<"target">>, 0), provider_hostnames()),
         configure_auto_cleaning(SpaceId, #{
             <<"enabled">> => true, <<"target">> => -1, <<"threshold">> => 2000
@@ -265,7 +265,7 @@ cleaning_is_not_started_while_disabled(_Config) ->
     SpaceId = create_and_support_space(),
     enable_file_popularity(SpaceId),
 
-    assert_refused(
+    space_test_utils:assert_refused(
         ?ERR_ON_NODES(?ERR_AUTO_CLEANING_DISABLED, provider_hostnames()),
         start_cleaning(SpaceId)
     ).
@@ -274,7 +274,7 @@ cleaning_is_not_started_while_disabled(_Config) ->
 cleaning_is_not_started_without_file_popularity(_Config) ->
     SpaceId = create_and_support_space(),
 
-    assert_refused(
+    space_test_utils:assert_refused(
         ?ERR_ON_NODES(?ERR_FILE_POPULARITY_DISABLED, provider_hostnames()),
         start_cleaning(SpaceId)
     ).
@@ -299,7 +299,7 @@ space_never_cleaned_has_no_reports(_Config) ->
 
 unknown_report_is_not_returned(_Config) ->
     SpaceId = create_and_support_space(),
-    assert_refused(
+    space_test_utils:assert_refused(
         ?ERR_ON_NODES(?ERROR_NOT_FOUND, provider_hostnames()),
         get_report(SpaceId, <<"unknownReport">>)
     ).
@@ -391,11 +391,6 @@ path(SpaceId, SubPath) ->
     <<"/provider/spaces/", SpaceId/binary, "/", SubPath/binary>>.
 
 
-%% @private
-assert_refused(ExpError, {ok, Code, _Headers, Body}) ->
-    ?assertEqual({errors:to_http_code(ExpError), ?REST_ERROR(ExpError)}, {Code, Body}).
-
-
 %%%===================================================================
 %%% Internal functions
 %%%===================================================================
@@ -438,18 +433,11 @@ enable_file_popularity(SpaceId) ->
 
 %% @private
 provider_hostnames() ->
-    api_test_utils:to_hostnames(oct_background:get_provider_nodes(?PROVIDER_SELECTOR)).
+    space_test_utils:provider_hostnames(?PROVIDER_SELECTOR).
 
 
 %% @private
 -spec create_and_support_space() -> SpaceId :: binary().
 create_and_support_space() ->
-    UserId = ozw_test_rpc:create_user(),
-    SpaceId = ozw_test_rpc:create_space(UserId, str_utils:rand_hex(12)),
-    Token = ozw_test_rpc:create_space_support_token(UserId, SpaceId),
     StorageId = api_test_utils:get_storage_id_by_name(?PROVIDER_SELECTOR, ?STORAGE_NAME),
-    SpaceId = panel_test_rpc:support_space(?PROVIDER_SELECTOR, StorageId, Token, ?SUPPORT_SIZE),
-    ?assertEqual(
-        true, lists:member(SpaceId, opw_test_rpc:get_spaces(?PROVIDER_SELECTOR)), ?ATTEMPTS
-    ),
-    SpaceId.
+    space_test_utils:create_and_support_space(?PROVIDER_SELECTOR, StorageId, ?SUPPORT_SIZE).

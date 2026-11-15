@@ -15,8 +15,6 @@
 -author("Bartosz Walkowicz").
 
 -include("api_test_runner.hrl").
--include("onepanel_test_utils.hrl").
--include_lib("onenv_ct/include/chart_values.hrl").
 -include_lib("onenv_ct/include/oct_background.hrl").
 
 %% exported for CT
@@ -97,12 +95,16 @@ stopping_when_no_scan_runs_is_refused(_Config) ->
     {SpaceId, _StorageId} = support_space_with_import(<<"auto">>),
     await_scans(SpaceId, 1),
 
-    assert_refused(?ERR_ON_NODES(?ERROR_NOT_FOUND, provider_hostnames()), stop_scan(SpaceId)).
+    space_test_utils:assert_refused(
+        ?ERR_ON_NODES(?ERROR_NOT_FOUND, provider_hostnames()), stop_scan(SpaceId)
+    ).
 
 
 space_with_a_manual_import_has_no_auto_import_info(_Config) ->
     {SpaceId, _StorageId} = support_space_with_import(<<"manual">>),
-    assert_refused(?ERR_ON_NODES(?ERROR_NOT_FOUND, provider_hostnames()), get_info(SpaceId)).
+    space_test_utils:assert_refused(
+        ?ERR_ON_NODES(?ERROR_NOT_FOUND, provider_hostnames()), get_info(SpaceId)
+    ).
 
 
 example_of_a_manual_import_is_returned(_Config) ->
@@ -174,11 +176,6 @@ path(SpaceId, SubPath) ->
     <<"/provider/spaces/", SpaceId/binary, "/storage-import/", SubPath/binary>>.
 
 
-%% @private
-assert_refused(ExpError, {ok, Code, _Headers, Body}) ->
-    ?assertEqual({errors:to_http_code(ExpError), ?REST_ERROR(ExpError)}, {Code, Body}).
-
-
 %%%===================================================================
 %%% Internal functions
 %%%===================================================================
@@ -195,35 +192,22 @@ await_scans(SpaceId, Count) ->
 
 %% @private
 provider_hostnames() ->
-    api_test_utils:to_hostnames(oct_background:get_provider_nodes(?PROVIDER_SELECTOR)).
+    space_test_utils:provider_hostnames(?PROVIDER_SELECTOR).
 
 
 %% @private
 %% Supports a new space with an imported storage of its own, empty directory.
 -spec support_space_with_import(Mode :: binary()) -> {SpaceId :: binary(), StorageId :: binary()}.
 support_space_with_import(Mode) ->
-    StorageId = add_imported_storage(),
-    UserId = ozw_test_rpc:create_user(),
-    SpaceId = ozw_test_rpc:create_space(UserId, str_utils:rand_hex(12)),
+    StorageId = space_test_utils:add_imported_storage(?PROVIDER_SELECTOR),
+    {SpaceId, Token} = space_test_utils:create_space_and_support_token(str_utils:rand_hex(12)),
     {ok, ?HTTP_201_CREATED, _, _} = panel_test_rest:post(
         ?PROVIDER_SELECTOR, <<"/provider/spaces">>, #{auth => root, json => #{
-            <<"token">> => ozw_test_rpc:create_space_support_token(UserId, SpaceId),
+            <<"token">> => Token,
             <<"size">> => ?SUPPORT_SIZE,
             <<"storageId">> => StorageId,
             <<"storageImport">> => #{<<"mode">> => Mode}
         }}
     ),
-    ?assertEqual(
-        true, lists:member(SpaceId, opw_test_rpc:get_spaces(?PROVIDER_SELECTOR)), ?ATTEMPTS
-    ),
+    ?assertEqual(true, space_test_utils:is_supported(?PROVIDER_SELECTOR, SpaceId), ?ATTEMPTS),
     {SpaceId, StorageId}.
-
-
-%% @private
-add_imported_storage() ->
-    Name = str_utils:rand_hex(8),
-    MountPoint = filename:join(?POSIX_MOUNTPOINT, Name),
-    ok = ?rpc(?PROVIDER_SELECTOR, filelib:ensure_path(MountPoint)),
-    panel_test_rpc:add_storage(?PROVIDER_SELECTOR, #{Name => #{
-        <<"type">> => <<"posix">>, <<"mountPoint">> => MountPoint, <<"importedStorage">> => true
-    }}).
