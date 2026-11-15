@@ -63,7 +63,6 @@ stages:
         - api_op_storage_ceph_deprecated
         - api_op_storage_ceph
         - api_op_storage_glusterfs
-        - api_op_storage_s3
         - api_op_storage_swift
         - api_op_storage_webdav
         - api_oz_service_configuration
@@ -98,6 +97,7 @@ stages:
         - space_storage_import_op
         - space_support_op
         - storage_op
+        - storage_s3_op
   - Coverage report:
       manual: false
       final: false
@@ -400,13 +400,6 @@ api_op_storage_glusterfs:
     - <<: *ct_logs
       name: ct_logs_api_op_storage_glusterfs.tar.gz
 
-api_op_storage_s3:
-  <<: *ct-onenv-job
-  key: APSS
-  artifacts:
-    - <<: *ct_logs
-      name: ct_logs_api_op_storage_s3.tar.gz
-
 api_op_storage_swift:
   <<: *ct-onenv-job
   key: APISTORAGESWIFT
@@ -582,6 +575,13 @@ storage_op:
     - <<: *ct_logs
       name: ct_logs_storage_op.tar.gz
 
+storage_s3_op:
+  <<: *ct-onenv-job
+  key: STORAGES3OP
+  artifacts:
+    - <<: *ct_logs
+      name: ct_logs_storage_s3_op.tar.gz
+
 model: &ct-job
   key: MOD
   other: *common-opts
@@ -731,7 +731,6 @@ Coverage report:
     - artifact: ct_logs_api_op_storage_ceph_deprecated.tar.gz
     - artifact: ct_logs_api_op_storage_ceph.tar.gz
     - artifact: ct_logs_api_op_storage_glusterfs.tar.gz
-    - artifact: ct_logs_api_op_storage_s3.tar.gz
     - artifact: ct_logs_api_op_storage_swift.tar.gz
     - artifact: ct_logs_api_op_storage_webdav.tar.gz
     - artifact: ct_logs_api_oz_service_configuration.tar.gz
@@ -767,4 +766,5 @@ Coverage report:
     - artifact: ct_logs_space_storage_import_op.tar.gz
     - artifact: ct_logs_space_support_op.tar.gz
     - artifact: ct_logs_storage_op.tar.gz
+    - artifact: ct_logs_storage_s3_op.tar.gz
 ...
