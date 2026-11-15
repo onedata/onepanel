@@ -24,7 +24,10 @@
 -export([
     info_of_the_auto_import_is_returned/1,
     stats_of_the_auto_import_are_returned/1,
+    stats_of_every_period_and_metric_are_returned/1,
     scan_is_started_on_demand/1,
+    scan_is_not_started_while_another_runs/1,
+    running_scan_is_stopped/1,
     stopping_when_no_scan_runs_is_refused/1,
     space_with_a_manual_import_has_no_auto_import_info/1,
     example_of_a_manual_import_is_returned/1
@@ -33,7 +36,10 @@
 all() -> [
     info_of_the_auto_import_is_returned,
     stats_of_the_auto_import_are_returned,
+    stats_of_every_period_and_metric_are_returned,
     scan_is_started_on_demand,
+    scan_is_not_started_while_another_runs,
+    running_scan_is_stopped,
     stopping_when_no_scan_runs_is_refused,
     space_with_a_manual_import_has_no_auto_import_info,
     example_of_a_manual_import_is_returned
@@ -43,6 +49,11 @@ all() -> [
 -define(SUPPORT_SIZE, 300000000).
 
 -define(ATTEMPTS, 60).
+
+%% Files in a storage's directory that keep its first scan running while a
+%% case sends its requests.
+-define(FILES_OF_A_LONG_SCAN, 5000).
+-define(METRICS, [<<"createdFiles">>, <<"deletedFiles">>, <<"modifiedFiles">>, <<"queueLength">>]).
 
 
 %%%===================================================================
@@ -82,6 +93,17 @@ stats_of_the_auto_import_are_returned(_Config) ->
     ).
 
 
+stats_of_every_period_and_metric_are_returned(_Config) ->
+    {SpaceId, _StorageId} = support_space_with_import(<<"auto">>),
+
+    lists:foreach(fun(Period) ->
+        {ok, ?HTTP_200_OK, _, Stats} = get_stats(
+            SpaceId, Period, str_utils:join_binary(?METRICS, <<",">>)
+        ),
+        ?assertEqual({Period, ?METRICS}, {Period, lists:sort(maps:keys(Stats))})
+    end, [<<"minute">>, <<"hour">>, <<"day">>]).
+
+
 scan_is_started_on_demand(_Config) ->
     {SpaceId, _StorageId} = support_space_with_import(<<"auto">>),
     await_scans(SpaceId, 1),
@@ -89,6 +111,26 @@ scan_is_started_on_demand(_Config) ->
     ?assertMatch({ok, ?HTTP_204_NO_CONTENT, _, _}, start_scan(SpaceId)),
 
     await_scans(SpaceId, 2).
+
+
+scan_is_not_started_while_another_runs(_Config) ->
+    {SpaceId, _StorageId} = support_space_with_import(<<"auto">>, ?FILES_OF_A_LONG_SCAN),
+    await_status(SpaceId, <<"running">>),
+
+    space_test_utils:assert_refused(
+        ?ERR_ON_NODES(?ERROR_ALREADY_EXISTS, provider_hostnames()), start_scan(SpaceId)
+    ),
+
+    {ok, ?HTTP_204_NO_CONTENT, _, _} = stop_scan(SpaceId).
+
+
+running_scan_is_stopped(_Config) ->
+    {SpaceId, _StorageId} = support_space_with_import(<<"auto">>, ?FILES_OF_A_LONG_SCAN),
+    await_status(SpaceId, <<"running">>),
+
+    ?assertMatch({ok, ?HTTP_204_NO_CONTENT, _, _}, stop_scan(SpaceId)),
+
+    await_status(SpaceId, <<"aborted">>).
 
 
 stopping_when_no_scan_runs_is_refused(_Config) ->
@@ -191,15 +233,29 @@ await_scans(SpaceId, Count) ->
 
 
 %% @private
+await_status(SpaceId, Status) ->
+    ?assertMatch(
+        {ok, ?HTTP_200_OK, _, #{<<"status">> := Status}}, get_info(SpaceId), ?ATTEMPTS
+    ).
+
+
+%% @private
 provider_hostnames() ->
     space_test_utils:provider_hostnames(?PROVIDER_SELECTOR).
 
 
 %% @private
-%% Supports a new space with an imported storage of its own, empty directory.
--spec support_space_with_import(Mode :: binary()) -> {SpaceId :: binary(), StorageId :: binary()}.
 support_space_with_import(Mode) ->
-    StorageId = space_test_utils:add_imported_storage(?PROVIDER_SELECTOR),
+    support_space_with_import(Mode, 0).
+
+
+%% @private
+%% Supports a new space with an imported storage whose own directory holds
+%% the given number of files.
+-spec support_space_with_import(Mode :: binary(), FilesCount :: non_neg_integer()) ->
+    {SpaceId :: binary(), StorageId :: binary()}.
+support_space_with_import(Mode, FilesCount) ->
+    StorageId = space_test_utils:add_imported_storage(?PROVIDER_SELECTOR, FilesCount),
     {SpaceId, Token} = space_test_utils:create_space_and_support_token(str_utils:rand_hex(12)),
     {ok, ?HTTP_201_CREATED, _, _} = panel_test_rest:post(
         ?PROVIDER_SELECTOR, <<"/provider/spaces">>, #{auth => root, json => #{

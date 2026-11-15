@@ -20,7 +20,7 @@
     create_space_and_support_token/1,
     create_and_support_space/3, create_and_support_space/4,
     is_supported/2,
-    add_imported_storage/1,
+    add_imported_storage/1, add_imported_storage/2,
     provider_hostnames/1,
     assert_refused/2
 ]).
@@ -61,17 +61,26 @@ is_supported(ProviderSelector, SpaceId) ->
     lists:member(SpaceId, opw_test_rpc:get_spaces(ProviderSelector)).
 
 
-%%--------------------------------------------------------------------
-%% @doc
-%% Adds an imported posix storage with a directory of its own: an auto import
-%% scans whatever the mount point holds.
-%% @end
-%%--------------------------------------------------------------------
 -spec add_imported_storage(oct_background:entity_selector()) -> StorageId :: binary().
 add_imported_storage(ProviderSelector) ->
+    add_imported_storage(ProviderSelector, 0).
+
+
+%%--------------------------------------------------------------------
+%% @doc
+%% Adds an imported posix storage with a directory of its own, holding the
+%% given number of empty files: an auto import scans whatever the mount
+%% point holds, and the more it holds, the longer a scan lasts.
+%% @end
+%%--------------------------------------------------------------------
+-spec add_imported_storage(oct_background:entity_selector(), FilesCount :: non_neg_integer()) ->
+    StorageId :: binary().
+add_imported_storage(ProviderSelector, FilesCount) ->
     Name = str_utils:rand_hex(8),
     MountPoint = filename:join(?POSIX_MOUNTPOINT, Name),
     ok = panel_test_rpc:call(ProviderSelector, filelib, ensure_path, [MountPoint]),
+    CreateFiles = str_utils:format("cd ~ts && seq 1 ~B | xargs -r touch", [MountPoint, FilesCount]),
+    [] = panel_test_rpc:call(ProviderSelector, os, cmd, [CreateFiles]),
     panel_test_rpc:add_storage(ProviderSelector, #{Name => #{
         <<"type">> => <<"posix">>, <<"mountPoint">> => MountPoint, <<"importedStorage">> => true
     }}).
