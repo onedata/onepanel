@@ -15,7 +15,9 @@
 -author("Bartosz Walkowicz").
 
 -include("api_test_runner.hrl").
+-include("onepanel_test_utils.hrl").
 -include_lib("ctool/include/space_support/support_parameters.hrl").
+-include_lib("onenv_ct/include/chart_values.hrl").
 -include_lib("onenv_ct/include/oct_background.hrl").
 
 %% exported for CT
@@ -30,6 +32,8 @@
     space_is_supported/1,
     space_is_supported_with_accounting/1,
     space_is_supported_without_directory_statistics/1,
+    space_is_supported_with_auto_import/1,
+    space_is_supported_with_manual_import/1,
     support_smaller_than_the_minimum_of_onezone_is_refused/1,
     support_on_an_unknown_storage_is_refused/1,
     accounting_without_directory_statistics_is_refused/1,
@@ -40,6 +44,7 @@
     support_is_modified/1,
     support_is_shrunk/1,
     directory_statistics_are_disabled/1,
+    auto_import_is_reconfigured/1,
     support_is_not_shrunk_below_the_minimum_of_onezone/1,
     support_is_not_shrunk_below_the_occupancy_of_the_space/1,
     accounting_is_not_enabled_without_directory_statistics/1,
@@ -58,6 +63,8 @@ all() -> [
     space_is_supported,
     space_is_supported_with_accounting,
     space_is_supported_without_directory_statistics,
+    space_is_supported_with_auto_import,
+    space_is_supported_with_manual_import,
     support_smaller_than_the_minimum_of_onezone_is_refused,
     support_on_an_unknown_storage_is_refused,
     accounting_without_directory_statistics_is_refused,
@@ -68,6 +75,7 @@ all() -> [
     support_is_modified,
     support_is_shrunk,
     directory_statistics_are_disabled,
+    auto_import_is_reconfigured,
     support_is_not_shrunk_below_the_minimum_of_onezone,
     support_is_not_shrunk_below_the_occupancy_of_the_space,
     accounting_is_not_enabled_without_directory_statistics,
@@ -175,6 +183,49 @@ space_is_supported_without_directory_statistics(_Config) ->
     ?assertEqual(
         expected_details(SpaceId, SpaceName, StorageId, ?SUPPORT_SIZE, false, false),
         details_in_the_provider(SpaceId)
+    ).
+
+
+space_is_supported_with_auto_import(_Config) ->
+    {SpaceId, Token} = create_space_and_support_token(str_utils:rand_hex(12)),
+    StorageImport = #{<<"mode">> => <<"auto">>, <<"autoStorageImportConfig">> => #{
+        <<"maxDepth">> => 3,
+        <<"syncAcl">> => true,
+        <<"continuousScan">> => true,
+        <<"scanInterval">> => 3600,
+        <<"detectModifications">> => false,
+        <<"detectDeletions">> => false
+    }},
+
+    ?assertMatch({ok, ?HTTP_201_CREATED, _, _}, support_space(#{
+        <<"token">> => Token, <<"size">> => ?SUPPORT_SIZE,
+        <<"storageId">> => add_imported_storage(),
+        <<"storageImport">> => StorageImport
+    })),
+
+    ?assertMatch(
+        {ok, ?HTTP_200_OK, _, #{
+            <<"importedStorage">> := true, <<"storageImport">> := StorageImport
+        }},
+        get_space(SpaceId)
+    ).
+
+
+space_is_supported_with_manual_import(_Config) ->
+    {SpaceId, Token} = create_space_and_support_token(str_utils:rand_hex(12)),
+    StorageImport = #{<<"mode">> => <<"manual">>},
+
+    ?assertMatch({ok, ?HTTP_201_CREATED, _, _}, support_space(#{
+        <<"token">> => Token, <<"size">> => ?SUPPORT_SIZE,
+        <<"storageId">> => add_imported_storage(),
+        <<"storageImport">> => StorageImport
+    })),
+
+    ?assertMatch(
+        {ok, ?HTTP_200_OK, _, #{
+            <<"importedStorage">> := true, <<"storageImport">> := StorageImport
+        }},
+        get_space(SpaceId)
     ).
 
 
@@ -319,6 +370,35 @@ directory_statistics_are_disabled(_Config) ->
         expected_details(SpaceId, SpaceName, storage_id(), ?SUPPORT_SIZE, false, false),
         catch details_in_the_provider(SpaceId),
         ?ATTEMPTS
+    ).
+
+
+auto_import_is_reconfigured(_Config) ->
+    {SpaceId, Token} = create_space_and_support_token(str_utils:rand_hex(12)),
+    {ok, ?HTTP_201_CREATED, _, _} = support_space(#{
+        <<"token">> => Token, <<"size">> => ?SUPPORT_SIZE,
+        <<"storageId">> => add_imported_storage(),
+        <<"storageImport">> => #{<<"mode">> => <<"auto">>}
+    }),
+    NewConfig = #{
+        <<"maxDepth">> => 7,
+        <<"syncAcl">> => true,
+        <<"continuousScan">> => true,
+        <<"scanInterval">> => 7200,
+        <<"detectModifications">> => false,
+        <<"detectDeletions">> => false
+    },
+
+    ?assertMatch(
+        {ok, ?HTTP_204_NO_CONTENT, _, _},
+        modify_support(SpaceId, #{<<"autoStorageImportConfig">> => NewConfig})
+    ),
+
+    ?assertMatch(
+        {ok, ?HTTP_200_OK, _, #{<<"storageImport">> := #{
+            <<"mode">> := <<"auto">>, <<"autoStorageImportConfig">> := NewConfig
+        }}},
+        get_space(SpaceId)
     ).
 
 
@@ -480,6 +560,18 @@ assert_refused(ExpError, {ok, Code, _Headers, Body}) ->
 %% @private
 storage_id() ->
     api_test_utils:get_storage_id_by_name(?PROVIDER_SELECTOR, ?STORAGE_NAME).
+
+
+%% @private
+%% An imported storage with a directory of its own: an auto import scans
+%% whatever the mount point holds.
+add_imported_storage() ->
+    Name = str_utils:rand_hex(8),
+    MountPoint = filename:join(?POSIX_MOUNTPOINT, Name),
+    ok = ?rpc(?PROVIDER_SELECTOR, filelib:ensure_path(MountPoint)),
+    panel_test_rpc:add_storage(?PROVIDER_SELECTOR, #{Name => #{
+        <<"type">> => <<"posix">>, <<"mountPoint">> => MountPoint, <<"importedStorage">> => true
+    }}).
 
 
 %% @private
