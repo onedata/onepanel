@@ -33,6 +33,9 @@
     support_smaller_than_the_minimum_of_onezone_is_refused/1,
     support_on_an_unknown_storage_is_refused/1,
     accounting_without_directory_statistics_is_refused/1,
+    support_with_a_malformed_token_is_refused/1,
+    support_with_a_token_of_another_kind_is_refused/1,
+    support_of_an_already_supported_space_is_refused/1,
 
     support_is_modified/1,
     support_is_shrunk/1,
@@ -40,6 +43,7 @@
     support_is_not_shrunk_below_the_minimum_of_onezone/1,
     support_is_not_shrunk_below_the_occupancy_of_the_space/1,
     accounting_is_not_enabled_without_directory_statistics/1,
+    directory_statistics_are_not_disabled_while_accounting_is_enabled/1,
     support_of_an_unknown_space_is_not_modified/1,
 
     support_is_revoked/1,
@@ -57,6 +61,9 @@ all() -> [
     support_smaller_than_the_minimum_of_onezone_is_refused,
     support_on_an_unknown_storage_is_refused,
     accounting_without_directory_statistics_is_refused,
+    support_with_a_malformed_token_is_refused,
+    support_with_a_token_of_another_kind_is_refused,
+    support_of_an_already_supported_space_is_refused,
 
     support_is_modified,
     support_is_shrunk,
@@ -64,6 +71,7 @@ all() -> [
     support_is_not_shrunk_below_the_minimum_of_onezone,
     support_is_not_shrunk_below_the_occupancy_of_the_space,
     accounting_is_not_enabled_without_directory_statistics,
+    directory_statistics_are_not_disabled_while_accounting_is_enabled,
     support_of_an_unknown_space_is_not_modified,
 
     support_is_revoked,
@@ -211,6 +219,60 @@ accounting_without_directory_statistics_is_refused(_Config) ->
     ?assertNot(is_supported(SpaceId)).
 
 
+support_with_a_malformed_token_is_refused(_Config) ->
+    assert_refused(
+        ?ERR_ON_NODES(?ERR_BAD_VALUE_TOKEN(<<"token">>, ?ERR_BAD_TOKEN), provider_hostnames()),
+        support_space(#{
+            <<"token">> => <<"notAToken">>,
+            <<"size">> => ?SUPPORT_SIZE,
+            <<"storageId">> => storage_id()
+        })
+    ).
+
+
+support_with_a_token_of_another_kind_is_refused(_Config) ->
+    AccessToken = tokens_test_utils:create_access_token(ozw_test_rpc:create_user()),
+
+    assert_refused(
+        ?ERR_ON_NODES(
+            ?ERR_BAD_VALUE_TOKEN(
+                <<"token">>, ?ERR_NOT_AN_INVITE_TOKEN(?SUPPORT_SPACE, ?ACCESS_TOKEN)
+            ),
+            provider_hostnames()
+        ),
+        support_space(#{
+            <<"token">> => AccessToken,
+            <<"size">> => ?SUPPORT_SIZE,
+            <<"storageId">> => storage_id()
+        })
+    ).
+
+
+support_of_an_already_supported_space_is_refused(_Config) ->
+    UserId = ozw_test_rpc:create_user(),
+    SpaceId = ozw_test_rpc:create_space(UserId, str_utils:rand_hex(12)),
+    StorageId = storage_id(),
+    FirstToken = ozw_test_rpc:create_space_support_token(UserId, SpaceId),
+    panel_test_rpc:support_space(?PROVIDER_SELECTOR, StorageId, FirstToken, ?SUPPORT_SIZE),
+    ?assertEqual(true, is_supported(SpaceId), ?ATTEMPTS),
+    DetailsBefore = details_in_the_provider(SpaceId),
+
+    assert_refused(
+        ?ERR_ON_NODES(
+            ?ERR_RELATION_ALREADY_EXISTS(
+                od_space, SpaceId, od_provider, oct_background:get_provider_id(?PROVIDER_SELECTOR)
+            ),
+            provider_hostnames()
+        ),
+        support_space(#{
+            <<"token">> => ozw_test_rpc:create_space_support_token(UserId, SpaceId),
+            <<"size">> => 2 * ?SUPPORT_SIZE,
+            <<"storageId">> => StorageId
+        })
+    ),
+    ?assertEqual(DetailsBefore, details_in_the_provider(SpaceId)).
+
+
 support_is_modified(_Config) ->
     SpaceName = str_utils:rand_hex(12),
     SpaceId = create_and_support_space(SpaceName),
@@ -296,6 +358,21 @@ accounting_is_not_enabled_without_directory_statistics(_Config) ->
     ?assertEqual(DetailsBefore, details_in_the_provider(SpaceId)).
 
 
+directory_statistics_are_not_disabled_while_accounting_is_enabled(_Config) ->
+    {SpaceId, Token} = create_space_and_support_token(str_utils:rand_hex(12)),
+    {ok, ?HTTP_201_CREATED, _, _} = support_space(#{
+        <<"token">> => Token, <<"size">> => ?SUPPORT_SIZE, <<"storageId">> => storage_id(),
+        <<"accountingEnabled">> => true, <<"dirStatsServiceEnabled">> => true
+    }),
+    DetailsBefore = details_in_the_provider(SpaceId),
+
+    assert_refused(
+        ?ERR_ON_NODES(?ERROR_DIR_STATS_DISABLED_WHEN_ACCOUNTING_ENABLED, provider_hostnames()),
+        modify_support(SpaceId, #{<<"dirStatsServiceEnabled">> => false})
+    ),
+    ?assertEqual(DetailsBefore, details_in_the_provider(SpaceId)).
+
+
 support_of_an_unknown_space_is_not_modified(_Config) ->
     assert_refused(
         ?ERR_ON_NODES(?ERROR_NOT_FOUND, provider_hostnames()),
@@ -308,7 +385,8 @@ support_is_revoked(_Config) ->
 
     ?assertMatch({ok, ?HTTP_204_NO_CONTENT, _, _}, revoke_support(SpaceId)),
 
-    ?assertEqual(false, is_supported(SpaceId), ?ATTEMPTS).
+    ?assertEqual(false, is_supported(SpaceId), ?ATTEMPTS),
+    ?assertNot(lists:member(SpaceId, list_spaces())).
 
 
 support_of_an_unknown_space_is_not_revoked(_Config) ->
