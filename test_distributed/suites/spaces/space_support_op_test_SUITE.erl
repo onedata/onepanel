@@ -25,15 +25,21 @@
 -export([
     supported_spaces_are_listed/1,
     details_of_a_supported_space_are_returned/1,
+    details_of_an_unknown_space_are_not_returned/1,
 
     space_is_supported/1,
     space_is_supported_with_accounting/1,
+    space_is_supported_without_directory_statistics/1,
     support_smaller_than_the_minimum_of_onezone_is_refused/1,
     support_on_an_unknown_storage_is_refused/1,
     accounting_without_directory_statistics_is_refused/1,
 
     support_is_modified/1,
+    support_is_shrunk/1,
+    directory_statistics_are_disabled/1,
     support_is_not_shrunk_below_the_minimum_of_onezone/1,
+    support_is_not_shrunk_below_the_occupancy_of_the_space/1,
+    accounting_is_not_enabled_without_directory_statistics/1,
     support_of_an_unknown_space_is_not_modified/1,
 
     support_is_revoked/1,
@@ -43,15 +49,21 @@
 all() -> [
     supported_spaces_are_listed,
     details_of_a_supported_space_are_returned,
+    details_of_an_unknown_space_are_not_returned,
 
     space_is_supported,
     space_is_supported_with_accounting,
+    space_is_supported_without_directory_statistics,
     support_smaller_than_the_minimum_of_onezone_is_refused,
     support_on_an_unknown_storage_is_refused,
     accounting_without_directory_statistics_is_refused,
 
     support_is_modified,
+    support_is_shrunk,
+    directory_statistics_are_disabled,
     support_is_not_shrunk_below_the_minimum_of_onezone,
+    support_is_not_shrunk_below_the_occupancy_of_the_space,
+    accounting_is_not_enabled_without_directory_statistics,
     support_of_an_unknown_space_is_not_modified,
 
     support_is_revoked,
@@ -101,6 +113,13 @@ details_of_a_supported_space_are_returned(_Config) ->
     ).
 
 
+details_of_an_unknown_space_are_not_returned(_Config) ->
+    assert_refused(
+        ?ERR_ON_NODES(?ERROR_NOT_FOUND, provider_hostnames()),
+        get_space(<<"unknownSpace">>)
+    ).
+
+
 space_is_supported(_Config) ->
     SpaceName = str_utils:rand_hex(12),
     {SpaceId, Token} = create_space_and_support_token(SpaceName),
@@ -131,6 +150,22 @@ space_is_supported_with_accounting(_Config) ->
 
     ?assertEqual(
         expected_details(SpaceId, SpaceName, StorageId, ?SUPPORT_SIZE, true, true),
+        details_in_the_provider(SpaceId)
+    ).
+
+
+space_is_supported_without_directory_statistics(_Config) ->
+    SpaceName = str_utils:rand_hex(12),
+    {SpaceId, Token} = create_space_and_support_token(SpaceName),
+    StorageId = storage_id(),
+
+    ?assertMatch({ok, ?HTTP_201_CREATED, _, _}, support_space(#{
+        <<"token">> => Token, <<"size">> => ?SUPPORT_SIZE, <<"storageId">> => StorageId,
+        <<"dirStatsServiceEnabled">> => false
+    })),
+
+    ?assertEqual(
+        expected_details(SpaceId, SpaceName, StorageId, ?SUPPORT_SIZE, false, false),
         details_in_the_provider(SpaceId)
     ).
 
@@ -193,6 +228,38 @@ support_is_modified(_Config) ->
     ).
 
 
+support_is_shrunk(_Config) ->
+    SpaceName = str_utils:rand_hex(12),
+    SpaceId = create_and_support_space(SpaceName),
+
+    ?assertMatch(
+        {ok, ?HTTP_204_NO_CONTENT, _, _},
+        modify_support(SpaceId, #{<<"size">> => ?SUPPORT_SIZE div 2})
+    ),
+
+    ?assertEqual(
+        expected_details(SpaceId, SpaceName, storage_id(), ?SUPPORT_SIZE div 2, false, true),
+        catch details_in_the_provider(SpaceId),
+        ?ATTEMPTS
+    ).
+
+
+directory_statistics_are_disabled(_Config) ->
+    SpaceName = str_utils:rand_hex(12),
+    SpaceId = create_and_support_space(SpaceName),
+
+    ?assertMatch(
+        {ok, ?HTTP_204_NO_CONTENT, _, _},
+        modify_support(SpaceId, #{<<"dirStatsServiceEnabled">> => false})
+    ),
+
+    ?assertEqual(
+        expected_details(SpaceId, SpaceName, storage_id(), ?SUPPORT_SIZE, false, false),
+        catch details_in_the_provider(SpaceId),
+        ?ATTEMPTS
+    ).
+
+
 support_is_not_shrunk_below_the_minimum_of_onezone(_Config) ->
     SpaceId = create_and_support_space(),
     DetailsBefore = details_in_the_provider(SpaceId),
@@ -200,6 +267,31 @@ support_is_not_shrunk_below_the_minimum_of_onezone(_Config) ->
     assert_refused(
         ?ERR_ON_NODES(?ERR_BAD_VALUE_TOO_LOW(<<"size">>, ?MIN_SUPPORT_SIZE), provider_hostnames()),
         modify_support(SpaceId, #{<<"size">> => ?MIN_SUPPORT_SIZE - 1})
+    ),
+    ?assertEqual(DetailsBefore, details_in_the_provider(SpaceId)).
+
+
+support_is_not_shrunk_below_the_occupancy_of_the_space(_Config) ->
+    SpaceId = create_and_support_space(),
+    DetailsBefore = details_in_the_provider(SpaceId),
+
+    % a new space occupies nothing, so only a negative size is below its occupancy
+    assert_refused(
+        ?ERR_ON_NODES(?ERR_BAD_VALUE_TOO_LOW(<<"size">>, 0), provider_hostnames()),
+        modify_support(SpaceId, #{<<"size">> => -1})
+    ),
+    ?assertEqual(DetailsBefore, details_in_the_provider(SpaceId)).
+
+
+accounting_is_not_enabled_without_directory_statistics(_Config) ->
+    SpaceId = create_and_support_space(),
+    DetailsBefore = details_in_the_provider(SpaceId),
+
+    assert_refused(
+        ?ERR_ON_NODES(?ERROR_DIR_STATS_DISABLED_WHEN_ACCOUNTING_ENABLED, provider_hostnames()),
+        modify_support(SpaceId, #{
+            <<"accountingEnabled">> => true, <<"dirStatsServiceEnabled">> => false
+        })
     ),
     ?assertEqual(DetailsBefore, details_in_the_provider(SpaceId)).
 
