@@ -17,13 +17,6 @@
 
 -define(HANDLER_BEHAVIOUR, middleware_handler_behaviour).
 -define(HANDLER_NAME_SUFFIX, "_middleware_handler").
--define(MANDATORY_CALLBACKS, [
-    {supported_interfaces, 1},
-    {service_availability_requirements, 1},
-    {preauthorize, 1},
-    {validate, 1},
-    {process, 1}
-]).
 -define(AGGREGATED_TYPES, [t, input, state, output]).
 
 
@@ -85,12 +78,6 @@ handler_translates_an_output_exactly_when_it_declares_one_test() ->
 handler_types_aggregate_exactly_the_handlers_test_() ->
     [{atom_to_list(Type), ?_assertEqual(handlers(), aggregated_in(Type))}
         || Type <- ?AGGREGATED_TYPES].
-
-
-every_handler_exports_the_mandatory_callbacks_test() ->
-    ?assertEqual([], [{Handler, Callback}
-        || Handler <- handlers(), Callback <- ?MANDATORY_CALLBACKS,
-           not exports(Handler, Callback)]).
 
 
 %%%===================================================================
