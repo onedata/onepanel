@@ -29,6 +29,11 @@
     auto_cleaning_is_configured/1,
     auto_cleaning_is_configured_partially/1,
     auto_cleaning_is_not_configured_without_file_popularity/1,
+    target_above_the_threshold_is_refused/1,
+    threshold_above_the_support_size_is_refused/1,
+    negative_target_is_refused/1,
+    negative_value_of_a_rule_is_refused/1,
+    disabling_file_popularity_disables_auto_cleaning/1,
     status_of_a_space_never_cleaned_is_returned/1,
     cleaning_with_nothing_to_clean_starts_no_run/1,
     cleaning_is_not_started_while_disabled/1,
@@ -53,6 +58,11 @@ groups() -> [
         auto_cleaning_is_configured,
         auto_cleaning_is_configured_partially,
         auto_cleaning_is_not_configured_without_file_popularity,
+        target_above_the_threshold_is_refused,
+        threshold_above_the_support_size_is_refused,
+        negative_target_is_refused,
+        negative_value_of_a_rule_is_refused,
+        disabling_file_popularity_disables_auto_cleaning,
         status_of_a_space_never_cleaned_is_returned,
         cleaning_with_nothing_to_clean_starts_no_run,
         cleaning_is_not_started_while_disabled,
@@ -154,6 +164,83 @@ auto_cleaning_is_not_configured_without_file_popularity(_Config) ->
         configure_auto_cleaning(SpaceId, full_configuration())
     ),
     ?assertEqual({ok, #{}}, configuration_of(SpaceId)).
+
+
+target_above_the_threshold_is_refused(_Config) ->
+    SpaceId = create_and_support_space(),
+    enable_file_popularity(SpaceId),
+
+    assert_refused(
+        ?ERR_ON_NODES(?ERR_BAD_VALUE_TOO_HIGH(<<"target">>, 2000), provider_hostnames()),
+        configure_auto_cleaning(SpaceId, #{
+            <<"enabled">> => true, <<"target">> => 2001, <<"threshold">> => 2000
+        })
+    ),
+    ?assertEqual({ok, #{}}, configuration_of(SpaceId)).
+
+
+threshold_above_the_support_size_is_refused(_Config) ->
+    SpaceId = create_and_support_space(),
+    enable_file_popularity(SpaceId),
+
+    assert_refused(
+        ?ERR_ON_NODES(
+            ?ERR_BAD_VALUE_TOO_HIGH(<<"threshold">>, ?SUPPORT_SIZE), provider_hostnames()
+        ),
+        configure_auto_cleaning(SpaceId, #{
+            <<"enabled">> => true, <<"target">> => 1000, <<"threshold">> => ?SUPPORT_SIZE + 1
+        })
+    ),
+    ?assertEqual({ok, #{}}, configuration_of(SpaceId)).
+
+
+negative_target_is_refused(_Config) ->
+    SpaceId = create_and_support_space(),
+    enable_file_popularity(SpaceId),
+
+    assert_refused(
+        ?ERR_ON_NODES(?ERR_BAD_VALUE_TOO_LOW(<<"target">>, 0), provider_hostnames()),
+        configure_auto_cleaning(SpaceId, #{
+            <<"enabled">> => true, <<"target">> => -1, <<"threshold">> => 2000
+        })
+    ),
+    ?assertEqual({ok, #{}}, configuration_of(SpaceId)).
+
+
+negative_value_of_a_rule_is_refused(_Config) ->
+    SpaceId = create_and_support_space(),
+    enable_file_popularity(SpaceId),
+
+    ?assertMatch(
+        {ok, ?HTTP_400_BAD_REQUEST, _, #{<<"error">> := #{
+            <<"id">> := <<"errorOnNodes">>,
+            <<"details">> := #{<<"error">> := #{<<"id">> := <<"badValueTooLow">>}}
+        }}},
+        configure_auto_cleaning(SpaceId, #{
+            <<"enabled">> => true, <<"target">> => 1000, <<"threshold">> => 2000,
+            <<"rules">> => #{<<"maxOpenCount">> => #{<<"enabled">> => true, <<"value">> => -1}}
+        })
+    ),
+    ?assertEqual({ok, #{}}, configuration_of(SpaceId)).
+
+
+disabling_file_popularity_disables_auto_cleaning(_Config) ->
+    SpaceId = create_and_support_space(),
+    enable_file_popularity(SpaceId),
+    Configuration = full_configuration(),
+    {ok, ?HTTP_204_NO_CONTENT, _, _} = configure_auto_cleaning(SpaceId, Configuration),
+
+    ?assertMatch(
+        {ok, ?HTTP_202_ACCEPTED, _, _},
+        configure_file_popularity(SpaceId, #{<<"enabled">> => false})
+    ),
+
+    ?assertMatch(
+        {ok, ?HTTP_200_OK, _, #{<<"enabled">> := false}}, get_file_popularity(SpaceId), ?ATTEMPTS
+    ),
+    ?assertEqual(
+        {ok, Configuration#{<<"enabled">> => false}}, configuration_of(SpaceId), ?ATTEMPTS
+    ).
 
 
 status_of_a_space_never_cleaned_is_returned(_Config) ->
