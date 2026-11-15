@@ -60,7 +60,6 @@ stages:
         - api_common_internal
         - api_network
         - api_op_provider
-        - api_op_storage_glusterfs
         - api_op_storage_swift
         - api_op_storage_webdav
         - api_oz_service_configuration
@@ -95,6 +94,7 @@ stages:
         - space_storage_import_op
         - space_support_op
         - storage_ceph_op
+        - storage_glusterfs_op
         - storage_op
         - storage_s3_op
   - Coverage report:
@@ -378,13 +378,6 @@ api_op_provider:
     - <<: *ct_logs
       name: ct_logs_api_op_provider.tar.gz
 
-api_op_storage_glusterfs:
-  <<: *ct-onenv-job
-  key: APISTORAGEGLUSTERFS
-  artifacts:
-    - <<: *ct_logs
-      name: ct_logs_api_op_storage_glusterfs.tar.gz
-
 api_op_storage_swift:
   <<: *ct-onenv-job
   key: APISTORAGESWIFT
@@ -560,6 +553,13 @@ storage_ceph_op:
     - <<: *ct_logs
       name: ct_logs_storage_ceph_op.tar.gz
 
+storage_glusterfs_op:
+  <<: *ct-onenv-job
+  key: STORAGEGLUSTERFSOP
+  artifacts:
+    - <<: *ct_logs
+      name: ct_logs_storage_glusterfs_op.tar.gz
+
 storage_op:
   <<: *ct-onenv-job
   key: STORAGEOP
@@ -720,7 +720,6 @@ Coverage report:
     - artifact: ct_logs_api_common_internal.tar.gz
     - artifact: ct_logs_api_network.tar.gz
     - artifact: ct_logs_api_op_provider.tar.gz
-    - artifact: ct_logs_api_op_storage_glusterfs.tar.gz
     - artifact: ct_logs_api_op_storage_swift.tar.gz
     - artifact: ct_logs_api_op_storage_webdav.tar.gz
     - artifact: ct_logs_api_oz_service_configuration.tar.gz
@@ -756,6 +755,7 @@ Coverage report:
     - artifact: ct_logs_space_storage_import_op.tar.gz
     - artifact: ct_logs_space_support_op.tar.gz
     - artifact: ct_logs_storage_ceph_op.tar.gz
+    - artifact: ct_logs_storage_glusterfs_op.tar.gz
     - artifact: ct_logs_storage_op.tar.gz
     - artifact: ct_logs_storage_s3_op.tar.gz
 ...
