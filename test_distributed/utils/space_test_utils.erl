@@ -7,7 +7,7 @@
 %%%-------------------------------------------------------------------
 %%% @doc
 %%% Utilities of the suites that test what a Oneprovider panel does with
-%%% spaces: setting a space and its support up, and asserting a refusal.
+%%% spaces: setting a space and its support up.
 %%% @end
 %%%-------------------------------------------------------------------
 -module(space_test_utils).
@@ -21,8 +21,7 @@
     create_and_support_space/3, create_and_support_space/4,
     is_supported/2,
     add_imported_storage/1, add_imported_storage/2,
-    provider_hostnames/1,
-    assert_refused/2
+    provider_hostnames/1
 ]).
 
 -define(ATTEMPTS, 60).
@@ -96,14 +95,3 @@ add_imported_storage(ProviderSelector, FilesCount) ->
 provider_hostnames(ProviderSelector) ->
     api_test_utils:to_hostnames(oct_background:get_provider_nodes(ProviderSelector)).
 
-
-%%--------------------------------------------------------------------
-%% @doc
-%% Asserts that a REST response is the refusal that the error stands for: its
-%% HTTP code and its JSON form.
-%% @end
-%%--------------------------------------------------------------------
--spec assert_refused(errors:error(), panel_test_rest:response()) -> ok.
-assert_refused(ExpError, {ok, Code, _Headers, Body}) ->
-    ?assertEqual({errors:to_http_code(ExpError), ?REST_ERROR(ExpError)}, {Code, Body}),
-    ok.

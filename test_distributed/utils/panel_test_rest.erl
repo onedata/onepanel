@@ -1,6 +1,6 @@
 %%%--------------------------------------------------------------------
 %%% @author Bartosz Walkowicz
-%%% @copyright (C) 2024 ACK CYFRONET AGH
+%%% @copyright (C) 2024 Onedata (onedata.org)
 %%% This software is released under the MIT license
 %%% cited in 'LICENSE.txt'.
 %%% @end
@@ -31,7 +31,9 @@
     post/3,
     delete/3,
 
-    request/2
+    request/2,
+
+    assert_refused/2
 ]).
 
 -type request_auth() ::
@@ -140,6 +142,18 @@ request(PanelNodeSelector, RequestArgs) ->
         {error, _} = Error ->
             Error
     end.
+
+
+%%--------------------------------------------------------------------
+%% @doc
+%% Asserts that a response is the refusal that the error stands for: its HTTP
+%% code and its JSON form.
+%% @end
+%%--------------------------------------------------------------------
+-spec assert_refused(errors:error(), response()) -> ok.
+assert_refused(ExpError, {ok, Code, _Headers, Body}) ->
+    ?assertEqual({errors:to_http_code(ExpError), ?REST_ERROR(ExpError)}, {Code, Body}),
+    ok.
 
 
 %%%===================================================================
