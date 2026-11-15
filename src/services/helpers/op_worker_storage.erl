@@ -246,7 +246,11 @@ get_file_popularity_configuration(OpNode, SpaceId) ->
 -spec get_auto_cleaning_configuration(OpNode :: node(), space_id()) -> #{atom() => term()}.
 get_auto_cleaning_configuration(OpNode, SpaceId) ->
     DetailsMap = op_worker_rpc:autocleaning_get_configuration(OpNode, SpaceId),
-    DetailsMap2 = kv_utils:copy_found([
+    maps_utils:undefined_to_null(kv_utils:copy_found([
+        {enabled, enabled},
+        {target, target},
+        {threshold, threshold},
+        {[rules, enabled], [rules, enabled]},
         {[rules, min_file_size], [rules, minFileSize]},
         {[rules, max_file_size], [rules, maxFileSize]},
         {[rules, min_hours_since_last_open], [rules, minHoursSinceLastOpen]},
@@ -254,8 +258,7 @@ get_auto_cleaning_configuration(OpNode, SpaceId) ->
         {[rules, max_hourly_moving_average], [rules, maxHourlyMovingAverage]},
         {[rules, max_daily_moving_average], [rules, maxDailyMovingAverage]},
         {[rules, max_monthly_moving_average], [rules, maxMonthlyMovingAverage]}
-    ], DetailsMap, DetailsMap),
-    maps_utils:undefined_to_null(DetailsMap2).
+    ], DetailsMap)).
 
 %%-------------------------------------------------------------------
 %% @doc

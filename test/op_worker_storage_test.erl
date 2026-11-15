@@ -67,9 +67,65 @@ update_passes_on_op_workers_refusal_test_() ->
     end}.
 
 
+auto_cleaning_configuration_is_returned_under_the_names_of_the_api_test_() ->
+    Setting = fun(Value) -> #{enabled => true, value => Value} end,
+    {setup,
+        fun() ->
+            mock_auto_cleaning_configuration(#{
+                enabled => true,
+                target => 100,
+                threshold => 200,
+                rules => #{
+                    enabled => true,
+                    min_file_size => Setting(1),
+                    max_file_size => Setting(2),
+                    min_hours_since_last_open => Setting(3),
+                    max_open_count => Setting(4),
+                    max_hourly_moving_average => Setting(5),
+                    max_daily_moving_average => Setting(6),
+                    max_monthly_moving_average => Setting(7)
+                }
+            })
+        end,
+        fun unmock/1,
+        fun() ->
+            ?assertEqual(
+                #{
+                    enabled => true,
+                    target => 100,
+                    threshold => 200,
+                    rules => #{
+                        enabled => true,
+                        minFileSize => Setting(1),
+                        maxFileSize => Setting(2),
+                        minHoursSinceLastOpen => Setting(3),
+                        maxOpenCount => Setting(4),
+                        maxHourlyMovingAverage => Setting(5),
+                        maxDailyMovingAverage => Setting(6),
+                        maxMonthlyMovingAverage => Setting(7)
+                    }
+                },
+                op_worker_storage:get_auto_cleaning_configuration(node(), <<"space1">>)
+            )
+        end}.
+
+
+auto_cleaning_never_configured_has_an_empty_configuration_test_() ->
+    {setup, fun() -> mock_auto_cleaning_configuration(#{}) end, fun unmock/1, fun() ->
+        ?assertEqual(#{}, op_worker_storage:get_auto_cleaning_configuration(node(), <<"space1">>))
+    end}.
+
+
 %%%===================================================================
 %%% Internal functions
 %%%===================================================================
+
+
+%% @private
+mock_auto_cleaning_configuration(Configuration) ->
+    meck:new(op_worker_rpc, [no_link]),
+    meck:expect(op_worker_rpc, autocleaning_get_configuration,
+        fun(_Node, _SpaceId) -> Configuration end).
 
 
 %% @private
