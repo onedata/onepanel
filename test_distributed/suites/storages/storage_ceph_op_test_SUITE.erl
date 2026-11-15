@@ -73,6 +73,8 @@ groups() -> [
     <<"key">> => ?CEPH_KEY
 }).
 -define(CEPHRADOS, ?CEPH(<<"cephrados">>)).
+%% How the details show what a Ceph storage was added with.
+-define(SHOWN_OTHERWISE, #{<<"key">> => <<"*****">>}).
 
 %% What sends a storage to a pool, a user or a key that the cluster hasn't.
 -define(CHANGES_TO_WHAT_IS_NOT_THERE, [
@@ -105,7 +107,7 @@ groups() -> [
 
 
 cephrados_storage_is_added(_Config) ->
-    storage_test_utils:check_added(?PROVIDER_SELECTOR, ?CEPHRADOS).
+    storage_test_utils:check_added(?PROVIDER_SELECTOR, ?CEPHRADOS, ?SHOWN_OTHERWISE).
 
 
 cephrados_storage_with_optional_parameters_is_added(_Config) ->
@@ -114,8 +116,10 @@ cephrados_storage_with_optional_parameters_is_added(_Config) ->
         <<"qosParameters">> => #{<<"key">> => <<"value">>},
         <<"storagePathType">> => <<"flat">>,
         <<"blockSize">> => 1024
-    }),
-    storage_test_utils:check_added(?PROVIDER_SELECTOR, ?CEPHRADOS#{<<"timeout">> => 10000}).
+    }, ?SHOWN_OTHERWISE),
+    storage_test_utils:check_added(
+        ?PROVIDER_SELECTOR, ?CEPHRADOS#{<<"timeout">> => 10000}, ?SHOWN_OTHERWISE
+    ).
 
 
 cephrados_storage_of_a_missing_cluster_is_not_added(_Config) ->

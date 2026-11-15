@@ -7,8 +7,8 @@
 %%%-------------------------------------------------------------------
 %%% @doc
 %%% Tests of a Oneprovider's storages that need no storage backend of their
-%%% own: what holds for a storage of any type, and the posix and null device
-%%% storages.
+%%% own: what holds for a storage of any type, and the posix, null device and
+%%% HTTP storages.
 %%% @end
 %%%-------------------------------------------------------------------
 -module(storage_op_test_SUITE).
@@ -24,6 +24,7 @@
 %% tests
 -export([
     storages_are_listed/1,
+    storages_added_together_are_answered_each_on_its_own/1,
     unknown_storage_is_not_found/1,
     modification_that_changes_nothing_passes_verification/1,
     name_that_onezone_refuses_is_not_given/1,
@@ -33,6 +34,11 @@
     http_storage_with_a_credentials_type_and_no_credentials_is_not_added/1,
     http_storage_is_not_given_a_credentials_type_without_credentials/1,
     storage_that_supports_a_space_is_not_removed/1,
+    luma_feed_of_a_storage_is_changed/1,
+    storage_is_made_imported_and_readonly/1,
+    storage_that_is_not_imported_is_not_made_readonly/1,
+    storage_that_supports_a_space_is_not_made_imported/1,
+    readonly_storage_that_is_not_imported_is_not_added/1,
 
     posix_storage_is_added/1,
     posix_storage_with_optional_parameters_is_added/1,
@@ -46,18 +52,28 @@
     null_device_with_optional_parameters_is_added/1,
     details_of_a_null_device_are_returned/1,
     null_device_is_modified/1,
-    null_device_is_removed/1
+    null_device_is_removed/1,
+
+    http_storage_is_added/1,
+    http_storage_with_credentials_is_added/1,
+    http_storage_that_is_not_readonly_is_not_added/1,
+    details_of_an_http_storage_are_returned/1,
+    http_storage_is_modified/1,
+    http_storage_is_given_credentials/1,
+    http_storage_is_removed/1
 ]).
 
 all() -> [
     {group, any_type},
     {group, posix},
-    {group, null_device}
+    {group, null_device},
+    {group, http}
 ].
 
 groups() -> [
     {any_type, [], [
         storages_are_listed,
+        storages_added_together_are_answered_each_on_its_own,
         unknown_storage_is_not_found,
         modification_that_changes_nothing_passes_verification,
         name_that_onezone_refuses_is_not_given,
@@ -66,7 +82,12 @@ groups() -> [
         storage_is_not_switched_to_an_external_luma_feed_with_an_empty_url,
         http_storage_with_a_credentials_type_and_no_credentials_is_not_added,
         http_storage_is_not_given_a_credentials_type_without_credentials,
-        storage_that_supports_a_space_is_not_removed
+        storage_that_supports_a_space_is_not_removed,
+        luma_feed_of_a_storage_is_changed,
+        storage_is_made_imported_and_readonly,
+        storage_that_is_not_imported_is_not_made_readonly,
+        storage_that_supports_a_space_is_not_made_imported,
+        readonly_storage_that_is_not_imported_is_not_added
     ]},
     {posix, [parallel], [
         posix_storage_is_added,
@@ -83,6 +104,15 @@ groups() -> [
         details_of_a_null_device_are_returned,
         null_device_is_modified,
         null_device_is_removed
+    ]},
+    {http, [parallel], [
+        http_storage_is_added,
+        http_storage_with_credentials_is_added,
+        http_storage_that_is_not_readonly_is_not_added,
+        details_of_an_http_storage_are_returned,
+        http_storage_is_modified,
+        http_storage_is_given_credentials,
+        http_storage_is_removed
     ]}
 ].
 
@@ -117,6 +147,26 @@ storages_are_listed(_Config) ->
 
     ?assert(lists:member(StorageId, Ids)),
     ?assertEqual(lists:sort(opw_test_rpc:get_storages(?PROVIDER_SELECTOR)), lists:sort(Ids)).
+
+
+storages_added_together_are_answered_each_on_its_own(_Config) ->
+    Added = str_utils:rand_hex(10),
+    NotAdded = str_utils:rand_hex(10),
+
+    {ok, Code, _, Body} = storage_test_utils:add(?PROVIDER_SELECTOR, #{
+        Added => ?POSIX,
+        NotAdded => ?POSIX#{<<"mountPoint">> => ?MISSING_MOUNT_POINT}
+    }),
+
+    [StorageId] = storage_test_utils:ids_named(?PROVIDER_SELECTOR, Added),
+    ?assertEqual(
+        {?HTTP_400_BAD_REQUEST, #{
+            Added => #{<<"id">> => StorageId},
+            NotAdded => ?REST_ERROR(?ERR_STORAGE_TEST_FAILED(access))
+        }},
+        {Code, Body}
+    ),
+    ?assertEqual([], storage_test_utils:ids_named(?PROVIDER_SELECTOR, NotAdded)).
 
 
 unknown_storage_is_not_found(_Config) ->
@@ -213,6 +263,86 @@ storage_that_supports_a_space_is_not_removed(_Config) ->
     ),
 
     ?assert(lists:member(StorageId, opw_test_rpc:get_storages(?PROVIDER_SELECTOR))).
+
+
+%% On a null device, where no I/O is checked: a new user's I/O doesn't pass
+%% on a storage switched to the local feed.
+luma_feed_of_a_storage_is_changed(_Config) ->
+    Storage = storage_test_utils:create(?PROVIDER_SELECTOR, ?NULL_DEVICE),
+    storage_test_utils:check_modified(
+        ?PROVIDER_SELECTOR, Storage, #{<<"lumaFeed">> => <<"local">>}
+    ),
+
+    {StorageId, Name} = storage_test_utils:create(?PROVIDER_SELECTOR, ?POSIX),
+    ExternalFeed = #{
+        <<"lumaFeed">> => <<"external">>, <<"lumaFeedUrl">> => <<"http://luma.example.com">>
+    },
+    {ok, Code, _, Body} = storage_test_utils:modify(
+        ?PROVIDER_SELECTOR, StorageId, Name, maps:merge(?POSIX, ExternalFeed)
+    ),
+    ?assertEqual(
+        {?HTTP_200_OK, ExternalFeed#{<<"verificationPassed">> => true}},
+        {Code, maps:with([<<"lumaFeed">>, <<"lumaFeedUrl">>, <<"verificationPassed">>], Body)}
+    ),
+    ?assertEqual(ExternalFeed, maps:with(
+        maps:keys(ExternalFeed), storage_test_utils:describe(?PROVIDER_SELECTOR, StorageId)
+    )).
+
+
+storage_is_made_imported_and_readonly(_Config) ->
+    lists:foreach(fun(Change) ->
+        Storage = storage_test_utils:create(?PROVIDER_SELECTOR, ?NULL_DEVICE),
+        storage_test_utils:check_modified(?PROVIDER_SELECTOR, Storage, Change)
+    end, [
+        #{<<"importedStorage">> => true},
+        #{<<"importedStorage">> => true, <<"readonly">> => true}
+    ]).
+
+
+storage_that_is_not_imported_is_not_made_readonly(_Config) ->
+    {StorageId, Name} = storage_test_utils:create(?PROVIDER_SELECTOR, ?NULL_DEVICE),
+    Details = storage_test_utils:describe(?PROVIDER_SELECTOR, StorageId),
+
+    panel_test_rest:assert_refused(
+        ?ERR_REQUIRES_IMPORTED_STORAGE(StorageId),
+        storage_test_utils:modify(
+            ?PROVIDER_SELECTOR, StorageId, Name, ?NULL_DEVICE#{<<"readonly">> => true}
+        )
+    ),
+
+    ?assertEqual(Details, storage_test_utils:describe(?PROVIDER_SELECTOR, StorageId)).
+
+
+%% An imported storage supports one space at most, so a storage that already
+%% supports a space isn't made imported.
+storage_that_supports_a_space_is_not_made_imported(_Config) ->
+    {StorageId, Name} = storage_test_utils:create(?PROVIDER_SELECTOR, ?NULL_DEVICE),
+    space_test_utils:create_and_support_space(?PROVIDER_SELECTOR, StorageId, ?SUPPORT_SIZE),
+
+    panel_test_rest:assert_refused(
+        ?ERR_STORAGE_IN_USE,
+        storage_test_utils:modify(
+            ?PROVIDER_SELECTOR, StorageId, Name, ?NULL_DEVICE#{<<"importedStorage">> => true}
+        )
+    ),
+
+    ?assertMatch(
+        #{<<"importedStorage">> := false},
+        storage_test_utils:describe(?PROVIDER_SELECTOR, StorageId)
+    ).
+
+
+%% The storage has no id yet, so the refusal names it by its name.
+readonly_storage_that_is_not_imported_is_not_added(_Config) ->
+    Name = str_utils:rand_hex(10),
+    {ok, Code, _, Body} = storage_test_utils:add(
+        ?PROVIDER_SELECTOR, Name, maps:remove(<<"importedStorage">>, ?HTTP(<<"none">>))
+    ),
+    ?assertEqual(
+        {?HTTP_400_BAD_REQUEST, #{Name => ?REST_ERROR(?ERR_REQUIRES_IMPORTED_STORAGE(Name))}},
+        {Code, Body}
+    ),
+    ?assertEqual([], storage_test_utils:ids_named(?PROVIDER_SELECTOR, Name)).
 
 
 %%%===================================================================
@@ -361,6 +491,86 @@ null_device_is_modified(_Config) ->
 
 null_device_is_removed(_Config) ->
     Storage = storage_test_utils:create(?PROVIDER_SELECTOR, ?NULL_DEVICE),
+    storage_test_utils:check_removed(?PROVIDER_SELECTOR, Storage).
+
+
+%%%===================================================================
+%%% Tests of an HTTP storage
+%%%===================================================================
+
+
+http_storage_is_added(_Config) ->
+    storage_test_utils:check_added(?PROVIDER_SELECTOR, ?HTTP(<<"none">>)).
+
+
+http_storage_with_credentials_is_added(_Config) ->
+    storage_test_utils:check_added(
+        ?PROVIDER_SELECTOR,
+        (?HTTP(<<"basic">>))#{
+            <<"credentials">> => <<"user:password">>,
+            <<"verifyServerCertificate">> => false,
+            <<"timeout">> => 20000,
+            <<"qosParameters">> => #{<<"key">> => <<"value">>}
+        },
+        #{<<"credentials">> => <<"*****">>}
+    ).
+
+
+http_storage_that_is_not_readonly_is_not_added(_Config) ->
+    storage_test_utils:check_not_added(
+        ?PROVIDER_SELECTOR,
+        maps:without([<<"readonly">>, <<"importedStorage">>], ?HTTP(<<"none">>)),
+        ?ERR_REQUIRES_READONLY_STORAGE(<<"http">>)
+    ).
+
+
+details_of_an_http_storage_are_returned(_Config) ->
+    storage_test_utils:check_details(?PROVIDER_SELECTOR, ?HTTP(<<"none">>), #{
+        <<"verifyServerCertificate">> => true,
+        <<"authorizationHeader">> => <<"Authorization: Bearer {}">>,
+        <<"connectionPoolSize">> => 150,
+        <<"maxRequestsPerSession">> => 0,
+        <<"maxEmulatedRangeReadFileSize">> => 67108864,
+        <<"storagePathType">> => <<"canonical">>
+    }).
+
+
+http_storage_is_modified(_Config) ->
+    lists:foreach(fun(Change) ->
+        Storage = storage_test_utils:create(?PROVIDER_SELECTOR, ?HTTP(<<"none">>)),
+        storage_test_utils:check_modified(?PROVIDER_SELECTOR, Storage, Change)
+    end, [
+        #{<<"name">> => str_utils:rand_hex(10)},
+        #{<<"endpoint">> => <<"https://other.example.com">>},
+        #{<<"verifyServerCertificate">> => false},
+        #{<<"timeout">> => 10000},
+        #{<<"qosParameters">> => #{<<"key">> => <<"value">>}}
+    ]).
+
+
+http_storage_is_given_credentials(_Config) ->
+    {StorageId, Name} = storage_test_utils:create(?PROVIDER_SELECTOR, ?HTTP(<<"none">>)),
+
+    {ok, Code, _, Body} = storage_test_utils:modify(?PROVIDER_SELECTOR, StorageId, Name, #{
+        <<"type">> => <<"http">>,
+        <<"credentialsType">> => <<"basic">>,
+        <<"credentials">> => <<"user:password">>
+    }),
+
+    ?assertEqual(
+        {?HTTP_200_OK, #{
+            <<"credentialsType">> => <<"basic">>,
+            <<"credentials">> => <<"*****">>,
+            <<"verificationPassed">> => true
+        }},
+        {Code, maps:with(
+            [<<"credentialsType">>, <<"credentials">>, <<"verificationPassed">>], Body
+        )}
+    ).
+
+
+http_storage_is_removed(_Config) ->
+    Storage = storage_test_utils:create(?PROVIDER_SELECTOR, ?HTTP(<<"none">>)),
     storage_test_utils:check_removed(?PROVIDER_SELECTOR, Storage).
 
 

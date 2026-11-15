@@ -17,11 +17,11 @@
 -include("api_test_runner.hrl").
 
 %% Requests
--export([add/3, list/1, get/2, modify/4, remove/2]).
+-export([add/2, add/3, list/1, get/2, modify/4, remove/2]).
 %% Checks
 -export([
     create/2,
-    check_added/2,
+    check_added/2, check_added/3,
     check_not_added/3,
     check_details/3, check_details/4,
     check_modified/3,
@@ -50,8 +50,13 @@
 
 -spec add(selector(), Name :: binary(), spec()) -> panel_test_rest:response().
 add(ProviderSelector, Name, Spec) ->
+    add(ProviderSelector, #{Name => Spec}).
+
+
+-spec add(selector(), #{Name :: binary() => spec()}) -> panel_test_rest:response().
+add(ProviderSelector, Specs) ->
     panel_test_rest:post(ProviderSelector, <<"/provider/storages">>, #{
-        auth => root, json => #{Name => Spec}
+        auth => root, json => Specs
     }).
 
 
@@ -105,15 +110,37 @@ create(ProviderSelector, Spec) ->
 
 %%--------------------------------------------------------------------
 %% @doc
-%% Adds a storage and checks that op-worker has it and that it serves I/O.
+%% Adds a storage and checks that op-worker has it, that its details show
+%% the parameters it was added with, and that it serves I/O.
 %% @end
 %%--------------------------------------------------------------------
 -spec check_added(selector(), spec()) -> ok.
 check_added(ProviderSelector, Spec) ->
+    check_added(ProviderSelector, Spec, #{}).
+
+
+%%--------------------------------------------------------------------
+%% @doc
+%% As check_added/2, for a storage whose details show some of its parameters
+%% otherwise than they were given: a secret hidden, a value completed.
+%% @end
+%%--------------------------------------------------------------------
+-spec check_added(selector(), spec(), ShownOtherwise :: json_utils:json_map()) -> ok.
+check_added(ProviderSelector, Spec, ShownOtherwise) ->
     {StorageId, _Name} = create(ProviderSelector, Spec),
     ?assertEqual(
         true, lists:member(StorageId, opw_test_rpc:get_storages(ProviderSelector)), ?ATTEMPTS
     ),
+
+    ExpShown = case maps:merge(Spec, ShownOtherwise) of
+        Shown = #{<<"qosParameters">> := Qos} ->
+            Shown#{<<"qosParameters">> => maps:merge(Qos, own_qos(ProviderSelector, StorageId))};
+        Shown ->
+            Shown
+    end,
+    {ok, Code, _, Details} = get(ProviderSelector, StorageId),
+    ?assertEqual({?HTTP_200_OK, ExpShown}, {Code, maps:with(maps:keys(ExpShown), Details)}),
+
     check_serves_io(ProviderSelector, StorageId).
 
 
@@ -158,14 +185,11 @@ check_details(ProviderSelector, {StorageId, Name}, Spec, ExpOfTheType) ->
         <<"lumaFeed">> => <<"auto">>,
         <<"importedStorage">> => false,
         <<"readonly">> => false,
-        <<"qosParameters">> => #{
-            <<"providerId">> => oct_background:get_provider_id(ProviderSelector),
-            <<"storageId">> => StorageId
-        }
+        <<"qosParameters">> => own_qos(ProviderSelector, StorageId)
     },
     {ok, Code, _, Details} = get(ProviderSelector, StorageId),
     ?assertEqual(
-        {?HTTP_200_OK, maps_utils:merge([Spec, ExpOfAnyType, ExpOfTheType])}, {Code, Details}
+        {?HTTP_200_OK, maps_utils:merge([ExpOfAnyType, Spec, ExpOfTheType])}, {Code, Details}
     ),
     ok.
 
@@ -224,14 +248,14 @@ check_removed(ProviderSelector, {StorageId, _Name}) ->
 %%--------------------------------------------------------------------
 %% @doc
 %% Checks that a user can write a file and read it back in a new space that
-%% the storage supports. A null device keeps no data, so there is nothing to
-%% check on it.
+%% the storage supports. A null device keeps no data and an HTTP storage
+%% takes no writes, so there is nothing to check on them.
 %% @end
 %%--------------------------------------------------------------------
 -spec check_serves_io(selector(), StorageId :: binary()) -> ok.
 check_serves_io(ProviderSelector, StorageId) ->
     case describe(ProviderSelector, StorageId) of
-        #{<<"type">> := <<"nulldevice">>} ->
+        #{<<"type">> := Type} when Type == <<"nulldevice">>; Type == <<"http">> ->
             ok;
         _ ->
             UserId = ozw_test_rpc:create_user(),
@@ -287,6 +311,16 @@ ids_named(ProviderSelector, Name) ->
 %%%===================================================================
 %%% Internal functions
 %%%===================================================================
+
+
+%% @private
+%% The QoS parameters that every storage of the provider has, whatever it
+%% was added with.
+own_qos(ProviderSelector, StorageId) ->
+    #{
+        <<"providerId">> => oct_background:get_provider_id(ProviderSelector),
+        <<"storageId">> => StorageId
+    }.
 
 
 %% @private

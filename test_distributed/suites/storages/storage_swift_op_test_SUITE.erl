@@ -58,6 +58,8 @@ groups() -> [
     <<"password">> => ?SWIFT_PASSWORD,
     <<"containerName">> => ?SWIFT_CONTAINER_NAME
 }).
+%% How the details show what a Swift storage was added with.
+-define(SHOWN_OTHERWISE, #{<<"password">> => <<"*****">>}).
 
 
 %%%===================================================================
@@ -66,7 +68,7 @@ groups() -> [
 
 
 swift_storage_is_added(_Config) ->
-    storage_test_utils:check_added(?PROVIDER_SELECTOR, ?SWIFT).
+    storage_test_utils:check_added(?PROVIDER_SELECTOR, ?SWIFT, ?SHOWN_OTHERWISE).
 
 
 swift_storage_with_optional_parameters_is_added(_Config) ->
@@ -77,8 +79,10 @@ swift_storage_with_optional_parameters_is_added(_Config) ->
         <<"timeout">> => 20000,
         <<"qosParameters">> => #{<<"key">> => <<"value">>},
         <<"storagePathType">> => <<"flat">>
-    }),
-    storage_test_utils:check_added(?PROVIDER_SELECTOR, ?SWIFT#{<<"timeout">> => 10000}).
+    }, ?SHOWN_OTHERWISE),
+    storage_test_utils:check_added(
+        ?PROVIDER_SELECTOR, ?SWIFT#{<<"timeout">> => 10000}, ?SHOWN_OTHERWISE
+    ).
 
 
 swift_storage_of_a_missing_project_is_not_added(_Config) ->

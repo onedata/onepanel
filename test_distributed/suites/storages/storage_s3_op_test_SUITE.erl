@@ -58,6 +58,10 @@ groups() -> [
     <<"secretKey">> => ?S3_ACCESS_KEY
 }).
 -define(S3_HOSTNAME_WITH_SCHEME, <<"http://", (?S3_HOSTNAME)/binary>>).
+%% How the details show what an S3 storage was added with.
+-define(SHOWN_OTHERWISE, #{
+    <<"hostname">> => ?S3_HOSTNAME_WITH_SCHEME, <<"secretKey">> => <<"*****">>
+}).
 
 
 %%%===================================================================
@@ -66,7 +70,7 @@ groups() -> [
 
 
 s3_storage_is_added(_Config) ->
-    storage_test_utils:check_added(?PROVIDER_SELECTOR, ?S3).
+    storage_test_utils:check_added(?PROVIDER_SELECTOR, ?S3, ?SHOWN_OTHERWISE).
 
 
 s3_storage_with_optional_parameters_is_added(_Config) ->
@@ -78,8 +82,10 @@ s3_storage_with_optional_parameters_is_added(_Config) ->
         <<"storagePathType">> => <<"canonical">>,
         <<"signatureVersion">> => 4,
         <<"blockSize">> => 10000
-    }),
-    storage_test_utils:check_added(?PROVIDER_SELECTOR, ?S3#{<<"storagePathType">> => <<"flat">>}).
+    }, ?SHOWN_OTHERWISE),
+    storage_test_utils:check_added(
+        ?PROVIDER_SELECTOR, ?S3#{<<"storagePathType">> => <<"flat">>}, ?SHOWN_OTHERWISE
+    ).
 
 
 s3_storage_in_a_missing_bucket_is_not_added(_Config) ->

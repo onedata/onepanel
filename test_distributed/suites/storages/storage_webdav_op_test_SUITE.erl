@@ -59,6 +59,8 @@ groups() -> [
     <<"credentials">> => ?WEBDAV_BASIC_CREDENTIALS
 }).
 -define(MISSING_WEBDAV, ?WEBDAV#{<<"endpoint">> => <<"http://incorrect.endpoint">>}).
+%% How the details show what a WebDAV storage was added with.
+-define(SHOWN_OTHERWISE, #{<<"credentials">> => <<"*****">>}).
 
 
 %%%===================================================================
@@ -67,7 +69,7 @@ groups() -> [
 
 
 webdav_storage_is_added(_Config) ->
-    storage_test_utils:check_added(?PROVIDER_SELECTOR, ?WEBDAV).
+    storage_test_utils:check_added(?PROVIDER_SELECTOR, ?WEBDAV, ?SHOWN_OTHERWISE).
 
 
 webdav_storage_with_optional_parameters_is_added(_Config) ->
@@ -78,13 +80,15 @@ webdav_storage_with_optional_parameters_is_added(_Config) ->
         <<"maximumUploadSize">> => 0,
         <<"timeout">> => 20000,
         <<"qosParameters">> => #{<<"key">> => <<"value">>}
-    }),
+    }, ?SHOWN_OTHERWISE),
     storage_test_utils:check_added(?PROVIDER_SELECTOR, ?WEBDAV#{
         <<"verifyServerCertificate">> => false,
         <<"connectionPoolSize">> => 10,
         <<"maximumUploadSize">> => 1024
-    }),
-    storage_test_utils:check_added(?PROVIDER_SELECTOR, ?WEBDAV#{<<"connectionPoolSize">> => 100}).
+    }, ?SHOWN_OTHERWISE),
+    storage_test_utils:check_added(
+        ?PROVIDER_SELECTOR, ?WEBDAV#{<<"connectionPoolSize">> => 100}, ?SHOWN_OTHERWISE
+    ).
 
 
 webdav_storage_of_a_missing_endpoint_is_not_added(_Config) ->
