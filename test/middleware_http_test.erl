@@ -226,7 +226,7 @@ listener(ClusterType) ->
     {Code :: integer(), Headers :: [{string(), string()}], Body :: binary()}.
 request(ClusterType, Method, PathAndQuery, Content) ->
     onepanel_env:set(cluster_type, ClusterType),
-    Url = lists:flatten(io_lib:format("http://127.0.0.1:~B~s~s", [
+    Url = lists:flatten(io_lib:format("http://127.0.0.1:~B~ts~ts", [
         ranch:get_port(listener(ClusterType)), ?REST_API_PREFIX, PathAndQuery
     ])),
     HttpcMethod = list_to_atom(string:lowercase(atom_to_list(Method))),
@@ -260,11 +260,11 @@ query_string(Input) when map_size(Input) == 0 ->
     "";
 query_string(Input) ->
     "?" ++ lists:flatten(lists:join("&", [
-        io_lib:format("~s=~s", [Name, str_utils:to_binary(Value)])
+        io_lib:format("~ts=~ts", [Name, str_utils:to_binary(Value)])
         || {Name, Value} <- maps:to_list(Input)
     ])).
 
 
 %% @private
 title({ClusterType, Method, Path}) ->
-    lists:flatten(io_lib:format("~s ~s ~s", [ClusterType, Method, Path])).
+    lists:flatten(io_lib:format("~ts ~ts ~ts", [ClusterType, Method, Path])).

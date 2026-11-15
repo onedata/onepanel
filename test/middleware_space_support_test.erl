@@ -176,4 +176,4 @@ reset() ->
 
 %% @private
 title(Condition, {Method, Path}) ->
-    lists:flatten(io_lib:format("~s: ~s ~s", [Condition, Method, Path])).
+    lists:flatten(io_lib:format("~ts: ~ts ~ts", [Condition, Method, Path])).

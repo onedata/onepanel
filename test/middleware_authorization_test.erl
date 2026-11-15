@@ -344,4 +344,4 @@ endpoints_in_table() ->
 
 %% @private
 title(Method, Path) ->
-    lists:flatten(io_lib:format("~s ~s", [Method, Path])).
+    lists:flatten(io_lib:format("~ts ~ts", [Method, Path])).
