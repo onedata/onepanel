@@ -63,12 +63,9 @@ stages:
         - api_op_storage_ceph_deprecated
         - api_op_storage_ceph
         - api_op_storage_glusterfs
-        - api_op_storage_nulldevice
-        - api_op_storage_posix
         - api_op_storage_s3
         - api_op_storage_swift
         - api_op_storage_webdav
-        - api_op_storages
         - api_oz_service_configuration
         - api_oz_user_management
         - api_services
@@ -100,6 +97,7 @@ stages:
         - space_auto_cleaning_op
         - space_storage_import_op
         - space_support_op
+        - storage_op
   - Coverage report:
       manual: false
       final: false
@@ -402,20 +400,6 @@ api_op_storage_glusterfs:
     - <<: *ct_logs
       name: ct_logs_api_op_storage_glusterfs.tar.gz
 
-api_op_storage_nulldevice:
-  <<: *ct-onenv-job
-  key: APISTORAGENULLDEVICE
-  artifacts:
-    - <<: *ct_logs
-      name: ct_logs_api_op_storage_nulldevice.tar.gz
-
-api_op_storage_posix:
-  <<: *ct-onenv-job
-  key: APSP
-  artifacts:
-    - <<: *ct_logs
-      name: ct_logs_api_op_storage_posix.tar.gz
-
 api_op_storage_s3:
   <<: *ct-onenv-job
   key: APSS
@@ -436,13 +420,6 @@ api_op_storage_webdav:
   artifacts:
     - <<: *ct_logs
       name: ct_logs_api_op_storage_webdav.tar.gz
-
-api_op_storages:
-  <<: *ct-onenv-job
-  key: STOR
-  artifacts:
-    - <<: *ct_logs
-      name: ct_logs_api_op_storages.tar.gz
 
 api_oz_service_configuration:
   <<: *ct-onenv-job
@@ -598,6 +575,13 @@ space_support_op:
     - <<: *ct_logs
       name: ct_logs_space_support_op.tar.gz
 
+storage_op:
+  <<: *ct-onenv-job
+  key: STORAGEOP
+  artifacts:
+    - <<: *ct_logs
+      name: ct_logs_storage_op.tar.gz
+
 model: &ct-job
   key: MOD
   other: *common-opts
@@ -747,12 +731,9 @@ Coverage report:
     - artifact: ct_logs_api_op_storage_ceph_deprecated.tar.gz
     - artifact: ct_logs_api_op_storage_ceph.tar.gz
     - artifact: ct_logs_api_op_storage_glusterfs.tar.gz
-    - artifact: ct_logs_api_op_storage_nulldevice.tar.gz
-    - artifact: ct_logs_api_op_storage_posix.tar.gz
     - artifact: ct_logs_api_op_storage_s3.tar.gz
     - artifact: ct_logs_api_op_storage_swift.tar.gz
     - artifact: ct_logs_api_op_storage_webdav.tar.gz
-    - artifact: ct_logs_api_op_storages.tar.gz
     - artifact: ct_logs_api_oz_service_configuration.tar.gz
     - artifact: ct_logs_api_oz_user_management.tar.gz
     - artifact: ct_logs_api_services.tar.gz
@@ -785,4 +766,5 @@ Coverage report:
     - artifact: ct_logs_space_auto_cleaning_op.tar.gz
     - artifact: ct_logs_space_storage_import_op.tar.gz
     - artifact: ct_logs_space_support_op.tar.gz
+    - artifact: ct_logs_storage_op.tar.gz
 ...
