@@ -98,6 +98,7 @@ stages:
         - service_onepanel
         - services
         - space_auto_cleaning_op
+        - space_storage_import_op
         - space_support_op
   - Coverage report:
       manual: false
@@ -583,6 +584,13 @@ space_auto_cleaning_op:
     - <<: *ct_logs
       name: ct_logs_space_auto_cleaning_op.tar.gz
 
+space_storage_import_op:
+  <<: *ct-onenv-job
+  key: SPACESTORAGEIMPORT
+  artifacts:
+    - <<: *ct_logs
+      name: ct_logs_space_storage_import_op.tar.gz
+
 space_support_op:
   <<: *ct-onenv-job
   key: SPAC
@@ -775,5 +783,6 @@ Coverage report:
     - artifact: ct_logs_service_onepanel.tar.gz
     - artifact: ct_logs_services.tar.gz
     - artifact: ct_logs_space_auto_cleaning_op.tar.gz
+    - artifact: ct_logs_space_storage_import_op.tar.gz
     - artifact: ct_logs_space_support_op.tar.gz
 ...
