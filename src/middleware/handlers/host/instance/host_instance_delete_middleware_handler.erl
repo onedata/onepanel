@@ -7,7 +7,6 @@
 %%%-------------------------------------------------------------------
 %%% @doc
 %%% Middleware handler for removing a host from the cluster.
-%%% TODO VFS-13073 test endpoint
 %%% @end
 %%%-------------------------------------------------------------------
 -module(host_instance_delete_middleware_handler).
