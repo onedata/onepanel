@@ -1,6 +1,6 @@
 %%%-------------------------------------------------------------------
 %%% @author Bartosz Walkowicz
-%%% @copyright (C) 2025 ACK CYFRONET AGH
+%%% @copyright (C) 2025 Onedata (onedata.org)
 %%% This software is released under the MIT license
 %%% cited in 'LICENSE.txt'.
 %%% @end
@@ -82,7 +82,7 @@ add_node_test(Config) ->
     cluster_management_test_utils:assert_onedata_service_domain([PanelNode2], undefined),
 
     ?assertMatch(
-        {ok, ?HTTP_200_OK, _, _},
+        {ok, ?HTTP_200_OK, _, #{<<"hostname">> := PanelNode2Hostname}},
         panel_test_rest:post(PanelNode1, <<"/hosts">>, #{auth => root, json => #{
             <<"address">> => PanelNode2Hostname
         }})
