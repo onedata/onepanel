@@ -7,8 +7,8 @@
 %%%-------------------------------------------------------------------
 %%% @doc
 %%% Tests of a Oneprovider's storages that need no storage backend of their
-%%% own: what holds for a storage of any type, and the posix, null device and
-%%% HTTP storages.
+%%% own: what holds for a storage of any type, the posix, null device and
+%%% HTTP storages, and a storage's LUMA.
 %%% @end
 %%%-------------------------------------------------------------------
 -module(storage_op_test_SUITE).
@@ -60,14 +60,31 @@
     http_storage_is_modified/1,
     http_storage_is_given_credentials/1,
     http_storage_is_not_given_a_credentials_type_without_credentials/1,
-    http_storage_is_removed/1
+    http_storage_is_removed/1,
+
+    luma_configuration_is_returned/1,
+    user_mapping_is_added/1,
+    user_mapping_is_not_added_twice/1,
+    user_mapping_with_credentials_of_another_type_is_not_added/1,
+    user_mapping_is_modified/1,
+    unknown_user_mapping_is_not_modified/1,
+    user_mapping_is_removed/1,
+    credentials_of_a_space_are_set/1,
+    credentials_of_a_space_are_removed/1,
+    mappings_of_an_imported_storage_are_set/1,
+    mappings_of_an_imported_storage_are_removed/1,
+    mappings_of_an_imported_storage_need_the_storage_imported/1,
+    uid_that_is_not_an_integer_is_refused/1,
+    local_feed_of_a_storage_with_another_feed_is_not_found/1,
+    luma_db_is_cleared/1
 ]).
 
 all() -> [
     {group, any_type},
     {group, posix},
     {group, null_device},
-    {group, http}
+    {group, http},
+    {group, luma}
 ].
 
 groups() -> [
@@ -113,6 +130,23 @@ groups() -> [
         http_storage_is_given_credentials,
         http_storage_is_not_given_a_credentials_type_without_credentials,
         http_storage_is_removed
+    ]},
+    {luma, [parallel], [
+        luma_configuration_is_returned,
+        user_mapping_is_added,
+        user_mapping_is_not_added_twice,
+        user_mapping_with_credentials_of_another_type_is_not_added,
+        user_mapping_is_modified,
+        unknown_user_mapping_is_not_modified,
+        user_mapping_is_removed,
+        credentials_of_a_space_are_set,
+        credentials_of_a_space_are_removed,
+        mappings_of_an_imported_storage_are_set,
+        mappings_of_an_imported_storage_are_removed,
+        mappings_of_an_imported_storage_need_the_storage_imported,
+        uid_that_is_not_an_integer_is_refused,
+        local_feed_of_a_storage_with_another_feed_is_not_found,
+        luma_db_is_cleared
     ]}
 ].
 
@@ -574,6 +608,74 @@ http_storage_is_not_given_a_credentials_type_without_credentials(_Config) ->
 http_storage_is_removed(_Config) ->
     Storage = storage_test_utils:create(?PROVIDER_SELECTOR, ?HTTP(<<"none">>)),
     storage_test_utils:check_removed(?PROVIDER_SELECTOR, Storage).
+
+
+%%%===================================================================
+%%% Tests of a storage's LUMA (their code: storage_luma_test_base)
+%%%===================================================================
+
+
+-define(RUN_LUMA_TEST(), storage_luma_test_base:?FUNCTION_NAME(?PROVIDER_SELECTOR)).
+
+
+luma_configuration_is_returned(_Config) ->
+    ?RUN_LUMA_TEST().
+
+
+user_mapping_is_added(_Config) ->
+    ?RUN_LUMA_TEST().
+
+
+user_mapping_is_not_added_twice(_Config) ->
+    ?RUN_LUMA_TEST().
+
+
+user_mapping_with_credentials_of_another_type_is_not_added(_Config) ->
+    ?RUN_LUMA_TEST().
+
+
+user_mapping_is_modified(_Config) ->
+    ?RUN_LUMA_TEST().
+
+
+unknown_user_mapping_is_not_modified(_Config) ->
+    ?RUN_LUMA_TEST().
+
+
+user_mapping_is_removed(_Config) ->
+    ?RUN_LUMA_TEST().
+
+
+credentials_of_a_space_are_set(_Config) ->
+    ?RUN_LUMA_TEST().
+
+
+credentials_of_a_space_are_removed(_Config) ->
+    ?RUN_LUMA_TEST().
+
+
+mappings_of_an_imported_storage_are_set(_Config) ->
+    ?RUN_LUMA_TEST().
+
+
+mappings_of_an_imported_storage_are_removed(_Config) ->
+    ?RUN_LUMA_TEST().
+
+
+mappings_of_an_imported_storage_need_the_storage_imported(_Config) ->
+    ?RUN_LUMA_TEST().
+
+
+uid_that_is_not_an_integer_is_refused(_Config) ->
+    ?RUN_LUMA_TEST().
+
+
+local_feed_of_a_storage_with_another_feed_is_not_found(_Config) ->
+    ?RUN_LUMA_TEST().
+
+
+luma_db_is_cleared(_Config) ->
+    ?RUN_LUMA_TEST().
 
 
 %%%===================================================================
