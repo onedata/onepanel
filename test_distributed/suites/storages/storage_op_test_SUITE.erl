@@ -64,8 +64,11 @@
 
     luma_configuration_is_returned/1,
     user_mapping_is_added/1,
+    user_mapping_without_a_display_uid_displays_the_uid_of_its_credentials/1,
+    user_mapping_is_added_to_a_null_device/1,
     user_mapping_is_not_added_twice/1,
     user_mapping_with_credentials_of_another_type_is_not_added/1,
+    user_mapping_with_posix_credentials_is_not_added_to_a_null_device/1,
     user_mapping_is_modified/1,
     unknown_user_mapping_is_not_modified/1,
     user_mapping_is_removed/1,
@@ -134,8 +137,11 @@ groups() -> [
     {luma, [parallel], [
         luma_configuration_is_returned,
         user_mapping_is_added,
+        user_mapping_without_a_display_uid_displays_the_uid_of_its_credentials,
+        user_mapping_is_added_to_a_null_device,
         user_mapping_is_not_added_twice,
         user_mapping_with_credentials_of_another_type_is_not_added,
+        user_mapping_with_posix_credentials_is_not_added_to_a_null_device,
         user_mapping_is_modified,
         unknown_user_mapping_is_not_modified,
         user_mapping_is_removed,
@@ -626,11 +632,23 @@ user_mapping_is_added(_Config) ->
     ?RUN_LUMA_TEST().
 
 
+user_mapping_without_a_display_uid_displays_the_uid_of_its_credentials(_Config) ->
+    ?RUN_LUMA_TEST().
+
+
+user_mapping_is_added_to_a_null_device(_Config) ->
+    ?RUN_LUMA_TEST().
+
+
 user_mapping_is_not_added_twice(_Config) ->
     ?RUN_LUMA_TEST().
 
 
 user_mapping_with_credentials_of_another_type_is_not_added(_Config) ->
+    ?RUN_LUMA_TEST().
+
+
+user_mapping_with_posix_credentials_is_not_added_to_a_null_device(_Config) ->
     ?RUN_LUMA_TEST().
 
 

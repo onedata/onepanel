@@ -7,8 +7,8 @@
 %%%-------------------------------------------------------------------
 %%% @doc
 %%% Tests of a storage's LUMA: its configuration, and the mappings in its
-%%% local feed and in its db. Each test adds the posix storages it works on;
-%%% a suite of a scenario with a Oneprovider calls them.
+%%% local feed and in its db. Each test adds the storages it works on; a
+%%% suite of a scenario with a Oneprovider calls them.
 %%% @end
 %%%-------------------------------------------------------------------
 -module(storage_luma_test_base).
@@ -22,8 +22,11 @@
     luma_configuration_is_returned/1,
 
     user_mapping_is_added/1,
+    user_mapping_without_a_display_uid_displays_the_uid_of_its_credentials/1,
+    user_mapping_is_added_to_a_null_device/1,
     user_mapping_is_not_added_twice/1,
     user_mapping_with_credentials_of_another_type_is_not_added/1,
+    user_mapping_with_posix_credentials_is_not_added_to_a_null_device/1,
     user_mapping_is_modified/1,
     unknown_user_mapping_is_not_modified/1,
     user_mapping_is_removed/1,
@@ -105,6 +108,41 @@ user_mapping_is_added(ProviderSelector) ->
     ?assertEqual({1000, 2000}, uids_of_user(ProviderSelector, StorageId, db(?USERS, UserId))).
 
 
+-spec user_mapping_without_a_display_uid_displays_the_uid_of_its_credentials(selector()) -> ok.
+user_mapping_without_a_display_uid_displays_the_uid_of_its_credentials(ProviderSelector) ->
+    StorageId = add_storage_with_a_local_feed(ProviderSelector),
+    UserId = ozw_test_rpc:create_user(),
+
+    ?assertMatch(
+        {ok, ?HTTP_204_NO_CONTENT, _, _},
+        add_user_mapping(ProviderSelector, StorageId, UserId, #{
+            <<"storageCredentials">> => #{<<"type">> => <<"posix">>, <<"uid">> => 1000}
+        })
+    ),
+
+    ?assertEqual(
+        {1000, 1000}, uids_of_user(ProviderSelector, StorageId, local_feed(?USERS, UserId))
+    ).
+
+
+-spec user_mapping_is_added_to_a_null_device(selector()) -> ok.
+user_mapping_is_added_to_a_null_device(ProviderSelector) ->
+    StorageId = add_null_device_with_a_local_feed(ProviderSelector),
+    UserId = ozw_test_rpc:create_user(),
+
+    ?assertMatch(
+        {ok, ?HTTP_204_NO_CONTENT, _, _},
+        add_user_mapping(ProviderSelector, StorageId, UserId, #{
+            <<"storageCredentials">> => #{<<"type">> => <<"nulldevice">>, <<"uid">> => 1000},
+            <<"displayUid">> => 2000
+        })
+    ),
+
+    ?assertEqual(
+        {1000, 2000}, uids_of_user(ProviderSelector, StorageId, local_feed(?USERS, UserId))
+    ).
+
+
 -spec user_mapping_is_not_added_twice(selector()) -> ok.
 user_mapping_is_not_added_twice(ProviderSelector) ->
     StorageId = add_storage_with_a_local_feed(ProviderSelector),
@@ -140,6 +178,22 @@ user_mapping_with_credentials_of_another_type_is_not_added(ProviderSelector) ->
                 <<"secretKey">> => <<"secret">>
             }}
         })
+    ),
+
+    assert_not_found(ProviderSelector, StorageId, local_feed(?USERS, UserId)).
+
+
+-spec user_mapping_with_posix_credentials_is_not_added_to_a_null_device(selector()) -> ok.
+user_mapping_with_posix_credentials_is_not_added_to_a_null_device(ProviderSelector) ->
+    StorageId = add_null_device_with_a_local_feed(ProviderSelector),
+    UserId = ozw_test_rpc:create_user(),
+
+    panel_test_rest:assert_refused(
+        ?ERR_ON_NODES(
+            ?ERR_BAD_VALUE_NOT_ALLOWED(<<"type">>, [<<"nulldevice">>]),
+            hostnames(ProviderSelector)
+        ),
+        add_user_mapping(ProviderSelector, StorageId, UserId, 1000, 2000)
     ),
 
     assert_not_found(ProviderSelector, StorageId, local_feed(?USERS, UserId)).
@@ -396,10 +450,22 @@ mappings_of_an_imported_storage() ->
 
 
 %% @private
+add_null_device_with_a_local_feed(ProviderSelector) ->
+    {StorageId, _Name} = storage_test_utils:create(ProviderSelector, #{
+        <<"type">> => <<"nulldevice">>, <<"lumaFeed">> => <<"local">>
+    }),
+    StorageId.
+
+
+%% @private
 add_user_mapping(ProviderSelector, StorageId, UserId, Uid, DisplayUid) ->
+    add_user_mapping(ProviderSelector, StorageId, UserId, storage_user(Uid, DisplayUid)).
+
+
+%% @private
+add_user_mapping(ProviderSelector, StorageId, UserId, StorageUser) ->
     ask(ProviderSelector, post, StorageId, local_feed(?USERS), #{
-        <<"onedataUser">> => ?ONEDATA_USER(UserId),
-        <<"storageUser">> => storage_user(Uid, DisplayUid)
+        <<"onedataUser">> => ?ONEDATA_USER(UserId), <<"storageUser">> => StorageUser
     }).
 
 
