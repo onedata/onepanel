@@ -76,6 +76,7 @@ stages:
         - db_disk_usage_monitor
         - dns_op
         - dns_oz
+        - hosts
         - model
         - le_op
         - le_oz
@@ -490,6 +491,13 @@ dns_oz:
     - <<: *ct_logs
       name: ct_logs_dns_oz.tar.gz
 
+hosts:
+  <<: *ct-onenv-job
+  key: HOSTS
+  artifacts:
+    - <<: *ct_logs
+      name: ct_logs_hosts.tar.gz
+
 le_op:
   <<: *ct-onenv-job
   key: LETSENCRYPTOP
@@ -737,6 +745,7 @@ Coverage report:
     - artifact: ct_logs_db_disk_usage_monitor.tar.gz
     - artifact: ct_logs_dns_op.tar.gz
     - artifact: ct_logs_dns_oz.tar.gz
+    - artifact: ct_logs_hosts.tar.gz
     - artifact: ct_logs_le_op.tar.gz
     - artifact: ct_logs_le_oz.tar.gz
     - artifact: ct_logs_service_status.tar.gz

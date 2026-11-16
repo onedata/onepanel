@@ -7,7 +7,7 @@
 %%%-------------------------------------------------------------------
 %%% @doc
 %%% This file provides tests concerning onepanel network configuration
-%%% (ips and dns management) API endpoints (REST).
+%%% (dns management) API endpoints (REST).
 %%%
 %%% NOTE: only general behaviour is checked in this suite (invalid clients, data, etc.) -
 %%% concrete responses/side effects are tested in suites:
@@ -40,13 +40,7 @@
     update_krakow_dns_check_configuration_test/1,
 
     perform_zone_dns_check_test/1,
-    perform_krakow_dns_check_test/1,
-
-    get_zone_cluster_ips_test/1,
-    get_krakow_cluster_ips_test/1,
-
-    update_zone_cluster_ips_test/1,
-    update_krakow_cluster_ips_test/1
+    perform_krakow_dns_check_test/1
 ]).
 
 groups() -> [
@@ -59,19 +53,11 @@ groups() -> [
 
         perform_zone_dns_check_test,
         perform_krakow_dns_check_test
-    ]},
-    {ips_tests, [parallel], [
-        get_zone_cluster_ips_test,
-        get_krakow_cluster_ips_test,
-
-        update_zone_cluster_ips_test,
-        update_krakow_cluster_ips_test
     ]}
 ].
 
 all() -> [
-    {group, dns_tests},
-    {group, ips_tests}
+    {group, dns_tests}
 ].
 
 
@@ -178,71 +164,6 @@ perform_dns_check_test_base(TargetEntitySelector) ->
         % cluster type and configuration (e.g. oneS3Subdomain) - check results are tested
         % in dns_(op|oz)_test_SUITE
         skip
-    ).
-
-
-get_zone_cluster_ips_test(_Config) ->
-    get_cluster_ips_test_base(?OZ_PANEL, zone).
-
-
-get_krakow_cluster_ips_test(_Config) ->
-    get_cluster_ips_test_base(?OP_PANEL, krakow).
-
-
-%% @private
--spec get_cluster_ips_test_base(atom(), oct_background:entity_selector()) ->
-    boolean().
-get_cluster_ips_test_base(TargetPanelType, TargetEntitySelector) ->
-    RestPath = case TargetPanelType of
-        ?OZ_PANEL -> <<"zone/cluster_ips">>;
-        ?OP_PANEL -> <<"provider/cluster_ips">>
-    end,
-
-    % Values are tested in dns_(op|oz)_test_SUITE
-    ExpFields = lists:sort([<<"isConfigured">>, <<"hosts">>]),
-
-    get_test_base(
-        TargetEntitySelector,
-        str_utils:format_bin("Get cluster ips using /~ts rest endpoint", [RestPath]),
-        RestPath,
-        ExpFields
-    ).
-
-
-update_zone_cluster_ips_test(_Config) ->
-    update_cluster_ips_test_base(?OZ_PANEL, zone).
-
-
-update_krakow_cluster_ips_test(_Config) ->
-    update_cluster_ips_test_base(?OP_PANEL, krakow).
-
-
-%% @private
--spec update_cluster_ips_test_base(atom(), oct_background:entity_selector()) ->
-    boolean().
-update_cluster_ips_test_base(TargetPanelType, TargetEntitySelector) ->
-    RestPath = case TargetPanelType of
-        ?OZ_PANEL -> <<"zone/cluster_ips">>;
-        ?OP_PANEL -> <<"provider/cluster_ips">>
-    end,
-
-    DataSpec = #data_spec{
-        required = [<<"hosts">>],
-        correct_values = #{
-            % Providing valid addresses and verifying changes is done in dns_(op|oz)_test_SUITE
-            <<"hosts">> => [#{}]
-        },
-        bad_values = [
-            {<<"hosts">>, <<"valueNotAllowed">>, ?ERR_MISSING_REQUIRED_VALUE(<<"hosts._">>)},
-            {<<"hosts">>, #{<<"valueNotAllowed">> => 5}, ?ERR_BAD_VALUE_STRING(<<"hosts.valueNotAllowed">>)}
-        ]
-    },
-
-    update_test_base(
-        TargetEntitySelector,
-        str_utils:format_bin("Update cluster ips using /~ts rest endpoint", [RestPath]),
-        RestPath,
-        DataSpec
     ).
 
 
