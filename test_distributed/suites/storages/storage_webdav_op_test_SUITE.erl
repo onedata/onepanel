@@ -61,6 +61,7 @@ groups() -> [
 -define(MISSING_WEBDAV, ?WEBDAV#{<<"endpoint">> => <<"http://incorrect.endpoint">>}).
 %% How the details show what a WebDAV storage was added with.
 -define(SHOWN_OTHERWISE, #{<<"credentials">> => <<"*****">>}).
+-define(WEBDAV_DEFAULT_CONNECTION_POOL_SIZE, 25).
 
 
 %%%===================================================================
@@ -108,7 +109,7 @@ details_of_a_webdav_storage_are_returned(_Config) ->
         <<"credentials">> => <<"*****">>,
         <<"authorizationHeader">> => <<"Authorization: Bearer {}">>,
         <<"verifyServerCertificate">> => true,
-        <<"connectionPoolSize">> => 25,
+        <<"connectionPoolSize">> => ?WEBDAV_DEFAULT_CONNECTION_POOL_SIZE,
         <<"maximumUploadSize">> => 0,
         <<"storagePathType">> => <<"canonical">>,
         <<"fileMode">> => <<"0664">>,

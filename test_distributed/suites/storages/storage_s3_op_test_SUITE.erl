@@ -100,7 +100,7 @@ details_of_an_s3_storage_are_returned(_Config) ->
     storage_test_utils:check_details(?PROVIDER_SELECTOR, ?S3, #{
         <<"hostname">> => ?S3_HOSTNAME_WITH_SCHEME,
         <<"secretKey">> => <<"*****">>,
-        <<"signatureVersion">> => 4,
+        <<"signatureVersion">> => ?S3_DEFAULT_SIGNATURE_VERSIONS,
         <<"blockSize">> => ?S3_DEFAULT_BLOCK_SIZE,
         <<"storagePathType">> => <<"flat">>,
         <<"fileMode">> => <<"0664">>,

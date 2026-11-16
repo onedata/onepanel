@@ -207,6 +207,8 @@ negative_target_is_refused(_Config) ->
     ?assertEqual({ok, #{}}, configuration_of(SpaceId)).
 
 
+%% The refusal names the rule's value by op-worker's key, not by the API's,
+%% so only the kind of the refusal is checked.
 negative_value_of_a_rule_is_refused(_Config) ->
     SpaceId = create_and_support_space(),
     enable_file_popularity(SpaceId),

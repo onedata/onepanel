@@ -31,8 +31,6 @@
     storage_with_an_external_luma_feed_and_no_url_is_not_added/1,
     storage_with_an_external_luma_feed_and_an_empty_url_is_not_added/1,
     storage_is_not_switched_to_an_external_luma_feed_with_an_empty_url/1,
-    http_storage_with_a_credentials_type_and_no_credentials_is_not_added/1,
-    http_storage_is_not_given_a_credentials_type_without_credentials/1,
     storage_that_supports_a_space_is_not_removed/1,
     luma_feed_of_a_storage_is_changed/1,
     storage_is_made_imported_and_readonly/1,
@@ -57,9 +55,11 @@
     http_storage_is_added/1,
     http_storage_with_credentials_is_added/1,
     http_storage_that_is_not_readonly_is_not_added/1,
+    http_storage_with_a_credentials_type_and_no_credentials_is_not_added/1,
     details_of_an_http_storage_are_returned/1,
     http_storage_is_modified/1,
     http_storage_is_given_credentials/1,
+    http_storage_is_not_given_a_credentials_type_without_credentials/1,
     http_storage_is_removed/1
 ]).
 
@@ -80,8 +80,6 @@ groups() -> [
         storage_with_an_external_luma_feed_and_no_url_is_not_added,
         storage_with_an_external_luma_feed_and_an_empty_url_is_not_added,
         storage_is_not_switched_to_an_external_luma_feed_with_an_empty_url,
-        http_storage_with_a_credentials_type_and_no_credentials_is_not_added,
-        http_storage_is_not_given_a_credentials_type_without_credentials,
         storage_that_supports_a_space_is_not_removed,
         luma_feed_of_a_storage_is_changed,
         storage_is_made_imported_and_readonly,
@@ -109,9 +107,11 @@ groups() -> [
         http_storage_is_added,
         http_storage_with_credentials_is_added,
         http_storage_that_is_not_readonly_is_not_added,
+        http_storage_with_a_credentials_type_and_no_credentials_is_not_added,
         details_of_an_http_storage_are_returned,
         http_storage_is_modified,
         http_storage_is_given_credentials,
+        http_storage_is_not_given_a_credentials_type_without_credentials,
         http_storage_is_removed
     ]}
 ].
@@ -130,6 +130,8 @@ groups() -> [
     <<"readonly">> => true,
     <<"importedStorage">> => true
 }).
+-define(HTTP_DEFAULT_CONNECTION_POOL_SIZE, 150).
+-define(HTTP_DEFAULT_MAX_EMULATED_RANGE_READ_FILE_SIZE, 67108864).
 
 -define(MISSING_MOUNT_POINT, <<"/volumes/wrong/path">>).
 -define(UNKNOWN_STORAGE_ID, <<"unknownStorageId">>).
@@ -227,31 +229,6 @@ storage_is_not_switched_to_an_external_luma_feed_with_an_empty_url(_Config) ->
     )),
 
     ?assertEqual(Details, storage_test_utils:describe(?PROVIDER_SELECTOR, StorageId)).
-
-
-%% The REST model has the credentials optional, while every use of an HTTP
-%% storage needs them unless its credentials type is none.
-http_storage_with_a_credentials_type_and_no_credentials_is_not_added(_Config) ->
-    storage_test_utils:check_not_added(
-        ?PROVIDER_SELECTOR, ?HTTP(<<"basic">>), ?ERR_MISSING_REQUIRED_VALUE(<<"credentials">>)
-    ).
-
-
-http_storage_is_not_given_a_credentials_type_without_credentials(_Config) ->
-    Storage = {StorageId, Name} = storage_test_utils:create(?PROVIDER_SELECTOR, ?HTTP(<<"none">>)),
-
-    panel_test_rest:assert_refused(
-        ?ERR_MISSING_REQUIRED_VALUE(<<"credentials">>),
-        storage_test_utils:modify(?PROVIDER_SELECTOR, StorageId, Name, #{
-            <<"type">> => <<"http">>, <<"credentialsType">> => <<"basic">>
-        })
-    ),
-
-    ?assertMatch(
-        #{<<"credentialsType">> := <<"none">>},
-        storage_test_utils:describe(?PROVIDER_SELECTOR, StorageId)
-    ),
-    storage_test_utils:check_removed(?PROVIDER_SELECTOR, Storage).
 
 
 storage_that_supports_a_space_is_not_removed(_Config) ->
@@ -524,13 +501,21 @@ http_storage_that_is_not_readonly_is_not_added(_Config) ->
     ).
 
 
+%% The REST model has the credentials optional, while every use of an HTTP
+%% storage needs them unless its credentials type is none.
+http_storage_with_a_credentials_type_and_no_credentials_is_not_added(_Config) ->
+    storage_test_utils:check_not_added(
+        ?PROVIDER_SELECTOR, ?HTTP(<<"basic">>), ?ERR_MISSING_REQUIRED_VALUE(<<"credentials">>)
+    ).
+
+
 details_of_an_http_storage_are_returned(_Config) ->
     storage_test_utils:check_details(?PROVIDER_SELECTOR, ?HTTP(<<"none">>), #{
         <<"verifyServerCertificate">> => true,
         <<"authorizationHeader">> => <<"Authorization: Bearer {}">>,
-        <<"connectionPoolSize">> => 150,
+        <<"connectionPoolSize">> => ?HTTP_DEFAULT_CONNECTION_POOL_SIZE,
         <<"maxRequestsPerSession">> => 0,
-        <<"maxEmulatedRangeReadFileSize">> => 67108864,
+        <<"maxEmulatedRangeReadFileSize">> => ?HTTP_DEFAULT_MAX_EMULATED_RANGE_READ_FILE_SIZE,
         <<"storagePathType">> => <<"canonical">>
     }).
 
@@ -567,6 +552,23 @@ http_storage_is_given_credentials(_Config) ->
             [<<"credentialsType">>, <<"credentials">>, <<"verificationPassed">>], Body
         )}
     ).
+
+
+http_storage_is_not_given_a_credentials_type_without_credentials(_Config) ->
+    Storage = {StorageId, Name} = storage_test_utils:create(?PROVIDER_SELECTOR, ?HTTP(<<"none">>)),
+
+    panel_test_rest:assert_refused(
+        ?ERR_MISSING_REQUIRED_VALUE(<<"credentials">>),
+        storage_test_utils:modify(?PROVIDER_SELECTOR, StorageId, Name, #{
+            <<"type">> => <<"http">>, <<"credentialsType">> => <<"basic">>
+        })
+    ),
+
+    ?assertMatch(
+        #{<<"credentialsType">> := <<"none">>},
+        storage_test_utils:describe(?PROVIDER_SELECTOR, StorageId)
+    ),
+    storage_test_utils:check_removed(?PROVIDER_SELECTOR, Storage).
 
 
 http_storage_is_removed(_Config) ->

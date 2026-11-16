@@ -73,6 +73,7 @@ groups() -> [
     <<"key">> => ?CEPH_KEY
 }).
 -define(CEPHRADOS, ?CEPH(<<"cephrados">>)).
+-define(CEPHRADOS_DEFAULT_BLOCK_SIZE, 4194304).
 %% How the details show what a Ceph storage was added with.
 -define(SHOWN_OTHERWISE, #{<<"key">> => <<"*****">>}).
 
@@ -141,7 +142,7 @@ details_of_a_cephrados_storage_are_returned(_Config) ->
     storage_test_utils:check_details(?PROVIDER_SELECTOR, ?CEPHRADOS, #{
         <<"key">> => <<"*****">>,
         <<"storagePathType">> => <<"flat">>,
-        <<"blockSize">> => 4194304
+        <<"blockSize">> => ?CEPHRADOS_DEFAULT_BLOCK_SIZE
     }).
 
 

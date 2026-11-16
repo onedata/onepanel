@@ -59,6 +59,7 @@ groups() -> [
     <<"volume">> => <<"bad-volume">>,
     <<"hostname">> => <<"bad-hostname">>
 }).
+-define(GLUSTERFS_DEFAULT_PORT, 24007).
 
 
 %%%===================================================================
@@ -101,7 +102,7 @@ glusterfs_storage_of_a_missing_volume_is_not_added(_Config) ->
 
 details_of_a_glusterfs_storage_are_returned(_Config) ->
     storage_test_utils:check_details(?PROVIDER_SELECTOR, ?GLUSTERFS, #{
-        <<"port">> => 24007,
+        <<"port">> => ?GLUSTERFS_DEFAULT_PORT,
         <<"storagePathType">> => <<"canonical">>,
         <<"uid">> => 0,
         <<"gid">> => 0
