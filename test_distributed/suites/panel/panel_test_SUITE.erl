@@ -40,11 +40,13 @@
     markers_that_are_not_modifiable_are_left_alone/1,
     dns_check_configuration_is_changed/1,
     dns_is_checked/1,
+    dns_is_checked_anew_only_on_request/1,
     unknown_task_is_not_found/1,
     passphrase_status_is_returned_to_anyone/1,
     root_changes_the_passphrase/1,
     passphrase_is_not_changed_without_the_current_one/1,
     only_root_changes_a_passphrase_that_is_set/1,
+    too_short_passphrase_is_refused/1,
     first_passphrase_is_set_without_credentials/1
 ]).
 
@@ -64,16 +66,21 @@ groups() -> [
 -define(REPORTED_MARKERS, [service_nodes, storage_setup]).
 
 -define(DNS_CONFIGURATION_PATH, <<"/dns_check/configuration">>).
+-define(DNS_CHECK_PATH, <<"/dns_check">>).
+%% The time of a DNS check is told in whole seconds.
+-define(DNS_CHECK_TIME_RESOLUTION, timer:seconds(1)).
 -define(POLICIES_PATH, <<"/zone/policies">>).
 
 -define(PASSPHRASE_PATH, <<"/emergency_passphrase">>).
 -define(NEW_PASSPHRASE, <<"another passphrase">>).
-%% Each of them leaves the passphrase of the deployment in place; should one
-%% fail halfway, end_per_testcase/2 puts it back.
+-define(SHORT_PASSPHRASE, <<"short">>).
+%% After each of them end_per_testcase/2 puts the passphrase of the
+%% deployment back: a case may leave none, or fail halfway.
 -define(PASSPHRASE_CASES, [
     root_changes_the_passphrase,
     passphrase_is_not_changed_without_the_current_one,
     only_root_changes_a_passphrase_that_is_set,
+    too_short_passphrase_is_refused,
     first_passphrase_is_set_without_credentials
 ]).
 
@@ -200,10 +207,21 @@ dns_check_configuration_is_changed(Config) ->
 
 
 dns_is_checked(Config) ->
-    {ok, Code, _, Check} = get(Config, <<"/dns_check">>),
+    {ok, Code, _, Check} = get(Config, ?DNS_CHECK_PATH),
 
     ?assertEqual(?HTTP_200_OK, Code),
     ?assertMatch(#{<<"timestamp">> := _, <<"domain">> := #{<<"summary">> := <<"ok">>}}, Check).
+
+
+%% A check answered from the cache carries the time of the check it repeats.
+dns_is_checked_anew_only_on_request(Config) ->
+    Checked = time_of_dns_check(Config, ?DNS_CHECK_PATH),
+
+    timer:sleep(?DNS_CHECK_TIME_RESOLUTION),
+    ?assertEqual(Checked, time_of_dns_check(Config, ?DNS_CHECK_PATH)),
+    ?assertNotEqual(
+        Checked, time_of_dns_check(Config, <<?DNS_CHECK_PATH/binary, "?forceCheck=true">>)
+    ).
 
 
 unknown_task_is_not_found(Config) ->
@@ -269,6 +287,24 @@ only_root_changes_a_passphrase_that_is_set(Config) ->
     ),
     panel_test_rest:assert_refused(?ERR_FORBIDDEN, set_passphrase(Config, peer(Config), Request)),
     ?assert(is_passphrase(Config, ?ONENV_EMERGENCY_PASSPHRASE)).
+
+
+too_short_passphrase_is_refused(Config) ->
+    panel_test_rest:assert_refused(
+        ?ERR_BAD_VALUE_PASSWORD,
+        set_passphrase(Config, root, #{
+            <<"newPassphrase">> => ?SHORT_PASSPHRASE,
+            <<"currentPassphrase">> => ?ONENV_EMERGENCY_PASSPHRASE
+        })
+    ),
+    ?assert(is_passphrase(Config, ?ONENV_EMERGENCY_PASSPHRASE)),
+
+    ok = panel_test_rpc:unset_emergency_passphrase(selector(Config)),
+    panel_test_rest:assert_refused(
+        ?ERR_BAD_VALUE_PASSWORD,
+        set_passphrase(Config, none, #{<<"newPassphrase">> => ?SHORT_PASSPHRASE})
+    ),
+    ?assertEqual({?HTTP_200_OK, #{<<"isSet">> => false}}, passphrase_status(Config)).
 
 
 %% The passphrase is removed behind the panel's back, since the API has no
@@ -361,6 +397,12 @@ progress(Config) ->
 
 
 %% @private
+time_of_dns_check(Config, Path) ->
+    {ok, ?HTTP_200_OK, _, #{<<"timestamp">> := Time}} = get(Config, Path),
+    Time.
+
+
+%% @private
 dns_check_configuration(Config) ->
     {ok, ?HTTP_200_OK, _, Configuration} = get(Config, ?DNS_CONFIGURATION_PATH),
     Configuration.
@@ -401,6 +443,7 @@ cases() -> [
     markers_that_are_not_modifiable_are_left_alone,
     dns_check_configuration_is_changed,
     dns_is_checked,
+    dns_is_checked_anew_only_on_request,
     unknown_task_is_not_found,
     passphrase_status_is_returned_to_anyone
     | ?PASSPHRASE_CASES
