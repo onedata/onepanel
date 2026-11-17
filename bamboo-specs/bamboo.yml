@@ -53,7 +53,6 @@ stages:
         - _Dialyze
         - _Unit Test
         - api_authentication
-        - api_common_cluster
         - api_common_current_user
         - api_oz_service_configuration
         - api_oz_user_management
@@ -68,6 +67,7 @@ stages:
         - cl_resize_oz
         - cl_services_op
         - cl_services_oz
+        - cluster
         - db_disk_usage_monitor
         - dns_op
         - dns_oz
@@ -278,7 +278,7 @@ _Unit Test:
   requirements: *requirements
   artifact-subscriptions: *artifact-onepanel
 
-api_common_cluster: &ct-onenv-job
+cluster: &ct-onenv-job
   key: APICOMMONCLUSTER
   other: *common-opts
   tasks:
@@ -320,7 +320,7 @@ api_common_cluster: &ct-onenv-job
         working-dir: onepanel
   artifacts:
     - &ct_logs
-      name: ct_logs_api_common_cluster.tar.gz
+      name: ct_logs_cluster.tar.gz
       pattern: ct_logs_${bamboo.shortJobName}.tar.gz
       shared: true
       required: false
@@ -705,7 +705,6 @@ Coverage report:
     - artifact: onepanel.tar.gz
     - artifact: cover_eunit.tar.gz
     - artifact: ct_logs_api_authentication.tar.gz
-    - artifact: ct_logs_api_common_cluster.tar.gz
     - artifact: ct_logs_api_common_current_user.tar.gz
     - artifact: ct_logs_api_oz_service_configuration.tar.gz
     - artifact: ct_logs_api_oz_user_management.tar.gz
@@ -721,6 +720,7 @@ Coverage report:
     #    - artifact: ct_logs_cl_resize_oz.tar.gz
     - artifact: ct_logs_cl_services_op.tar.gz
     - artifact: ct_logs_cl_services_oz.tar.gz
+    - artifact: ct_logs_cluster.tar.gz
     - artifact: ct_logs_db_disk_usage_monitor.tar.gz
     - artifact: ct_logs_dns_op.tar.gz
     - artifact: ct_logs_dns_oz.tar.gz
