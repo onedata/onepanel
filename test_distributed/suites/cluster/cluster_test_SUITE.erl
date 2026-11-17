@@ -101,10 +101,14 @@ unknown_cluster_is_not_found(_Config) ->
     end, ?PANELS).
 
 
+%% The cluster gets a group with a user and, in that group, a subgroup with
+%% a user, so that each of the four numbers of the summary is another one.
 members_summary_is_returned(_Config) ->
     lists:foreach(fun(Panel) ->
         Viewer = member_of_the_clusters([Panel], [?CLUSTER_VIEW]),
+        add_group_with_a_subgroup(cluster_id(Panel)),
         Expected = members_summary_in_onezone(Panel),
+        ?assertEqual(4, length(lists:usort(maps:values(Expected)))),
 
         lists:foreach(fun(Auth) ->
             ?assertEqual(
@@ -239,6 +243,22 @@ members_summary_in_onezone(Panel) ->
         <<"groupsCount">> => get_groups,
         <<"effectiveGroupsCount">> => get_eff_groups
     }).
+
+
+%% @private
+add_group_with_a_subgroup(ClusterId) ->
+    Root = aai:root_auth(),
+    Group = ozw_test_rpc:create_group(<<"a group of the cluster">>),
+    Subgroup = ozw_test_rpc:create_group(<<"a subgroup of that group">>),
+
+    lists:foreach(fun({Module, Function, Args}) ->
+        ?assertMatch({ok, _}, ozw_test_rpc:call(Module, Function, [Root | Args]))
+    end, [
+        {group_logic, add_user, [Group, ozw_test_rpc:create_user()]},
+        {group_logic, add_user, [Subgroup, ozw_test_rpc:create_user()]},
+        {group_logic, add_group, [Group, Subgroup]},
+        {cluster_logic, add_group, [ClusterId, Group]}
+    ]).
 
 
 %% @private
