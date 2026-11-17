@@ -9,7 +9,8 @@
 %%% Tests of a node that joins the cluster of another panel and is removed
 %%% from it, on two nodes with no services deployed. The cases depend on
 %%% their order, and leave the nodes as they found them. The scenario also
-%%% serves the tests of the panel and of its Oneprovider before a deployment.
+%%% serves the tests of the panel, of its Oneprovider and of its cluster
+%%% before a deployment.
 %%% @end
 %%%-------------------------------------------------------------------
 -module(hosts_join_test_SUITE).
@@ -36,7 +37,11 @@
     cluster_configuration_is_not_returned/1,
     provider_details_are_not_changed_before_its_services_run/1,
     provider_is_not_unregistered_before_its_services_run/1,
-    provider_is_not_registered_before_its_services_run/1
+    provider_is_not_registered_before_its_services_run/1,
+
+    cluster_is_not_described_before_the_registration/1,
+    members_are_not_counted_before_the_registration/1,
+    user_is_not_invited_before_the_registration/1
 ]).
 
 all() -> [
@@ -44,7 +49,8 @@ all() -> [
     free_node_joins_the_cluster_of_the_invitation,
     host_without_services_is_removed,
     {group, panel_before_deployment},
-    {group, provider_before_deployment}
+    {group, provider_before_deployment},
+    {group, cluster_before_deployment}
 ].
 
 groups() -> [
@@ -59,6 +65,11 @@ groups() -> [
         provider_details_are_not_changed_before_its_services_run,
         provider_is_not_unregistered_before_its_services_run,
         provider_is_not_registered_before_its_services_run
+    ]},
+    {cluster_before_deployment, [parallel], [
+        cluster_is_not_described_before_the_registration,
+        members_are_not_counted_before_the_registration,
+        user_is_not_invited_before_the_registration
     ]}
 ].
 
@@ -103,9 +114,9 @@ host_without_services_is_removed(Config) ->
 
 
 %%%===================================================================
-%%% Tests of the panel and of its Oneprovider before a deployment (their
-%%% code: panel_before_deployment_test_base,
-%%% provider_before_deployment_test_base)
+%%% Tests of the panel, of its Oneprovider and of its cluster before a
+%%% deployment (their code: panel_before_deployment_test_base,
+%%% provider_before_deployment_test_base, cluster_before_deployment_test_base)
 %%%===================================================================
 
 
@@ -114,6 +125,9 @@ host_without_services_is_removed(Config) ->
 ).
 -define(RUN_PROVIDER_TEST(Config),
     provider_before_deployment_test_base:?FUNCTION_NAME(element(1, panel_nodes(Config)))
+).
+-define(RUN_CLUSTER_TEST(Config),
+    cluster_before_deployment_test_base:?FUNCTION_NAME(element(1, panel_nodes(Config)))
 ).
 
 
@@ -147,6 +161,18 @@ provider_is_not_unregistered_before_its_services_run(Config) ->
 
 provider_is_not_registered_before_its_services_run(Config) ->
     ?RUN_PROVIDER_TEST(Config).
+
+
+cluster_is_not_described_before_the_registration(Config) ->
+    ?RUN_CLUSTER_TEST(Config).
+
+
+members_are_not_counted_before_the_registration(Config) ->
+    ?RUN_CLUSTER_TEST(Config).
+
+
+user_is_not_invited_before_the_registration(Config) ->
+    ?RUN_CLUSTER_TEST(Config).
 
 
 %%%===================================================================
