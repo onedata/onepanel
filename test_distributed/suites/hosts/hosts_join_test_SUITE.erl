@@ -8,7 +8,8 @@
 %%% @doc
 %%% Tests of a node that joins the cluster of another panel and is removed
 %%% from it, on two nodes with no services deployed. The cases depend on
-%%% their order, and leave the nodes as they found them.
+%%% their order, and leave the nodes as they found them. The scenario also
+%%% serves the tests of the panel before a deployment.
 %%% @end
 %%%-------------------------------------------------------------------
 -module(hosts_join_test_SUITE).
@@ -19,19 +20,34 @@
 -include_lib("onenv_ct/include/oct_background.hrl").
 
 %% exported for CT
--export([all/0, init_per_suite/1, end_per_suite/1]).
+-export([all/0, groups/0, init_per_suite/1, end_per_suite/1]).
 
 %% tests
 -export([
     free_node_is_not_joined_with_a_token_that_is_not_an_invitation/1,
     free_node_joins_the_cluster_of_the_invitation/1,
-    host_without_services_is_removed/1
+    host_without_services_is_removed/1,
+
+    configuration_tells_that_the_cluster_is_not_deployed/1,
+    progress_has_no_marker_set/1,
+    dns_is_not_checked/1,
+    web_certificate_is_not_described/1
 ]).
 
 all() -> [
     free_node_is_not_joined_with_a_token_that_is_not_an_invitation,
     free_node_joins_the_cluster_of_the_invitation,
-    host_without_services_is_removed
+    host_without_services_is_removed,
+    {group, panel_before_deployment}
+].
+
+groups() -> [
+    {panel_before_deployment, [parallel], [
+        configuration_tells_that_the_cluster_is_not_deployed,
+        progress_has_no_marker_set,
+        dns_is_not_checked,
+        web_certificate_is_not_described
+    ]}
 ].
 
 
@@ -72,6 +88,33 @@ host_without_services_is_removed(Config) ->
     ),
 
     ?assertEqual([hostname(ClusterNode)], hosts_listed(ClusterNode)).
+
+
+%%%===================================================================
+%%% Tests of the panel before a deployment (their code:
+%%% panel_before_deployment_test_base)
+%%%===================================================================
+
+
+-define(RUN_PANEL_TEST(Config),
+    panel_before_deployment_test_base:?FUNCTION_NAME(element(1, panel_nodes(Config)))
+).
+
+
+configuration_tells_that_the_cluster_is_not_deployed(Config) ->
+    ?RUN_PANEL_TEST(Config).
+
+
+progress_has_no_marker_set(Config) ->
+    ?RUN_PANEL_TEST(Config).
+
+
+dns_is_not_checked(Config) ->
+    ?RUN_PANEL_TEST(Config).
+
+
+web_certificate_is_not_described(Config) ->
+    ?RUN_PANEL_TEST(Config).
 
 
 %%%===================================================================
