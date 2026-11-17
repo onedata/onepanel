@@ -244,7 +244,6 @@ another_provider_is_described_to_a_member_of_both_clusters(_Config) ->
     ).
 
 
-%% Root is the panel's own client, whom Onezone doesn't know.
 provider_is_not_described_to_root(_Config) ->
     ProviderId = oct_background:get_provider_id(?PROVIDER_SELECTOR),
 
