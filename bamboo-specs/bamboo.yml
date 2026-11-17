@@ -55,10 +55,7 @@ stages:
         - api_authentication
         - api_common_cluster
         - api_common_current_user
-        - api_common_emergency_passphrase
-        - api_common_emergency_passphrase_not_deployed
         - api_common_internal
-        - api_network
         - api_op_provider
         - api_oz_service_configuration
         - api_oz_user_management
@@ -81,6 +78,7 @@ stages:
         - model
         - le_op
         - le_oz
+        - panel
         - service_status
         - rest_clusters
         - rest_onepanel
@@ -345,33 +343,12 @@ api_common_current_user:
     - <<: *ct_logs
       name: ct_logs_api_common_current_user.tar.gz
 
-api_common_emergency_passphrase:
-  <<: *ct-onenv-job
-  key: ACEP
-  artifacts:
-    - <<: *ct_logs
-      name: ct_logs_api_common_emergency_passphrase.tar.gz
-
-api_common_emergency_passphrase_not_deployed:
-  <<: *ct-onenv-job
-  key: ACEPND
-  artifacts:
-    - <<: *ct_logs
-      name: ct_logs_api_common_emergency_passphrase_not_deployed.tar.gz
-
 api_common_internal:
   <<: *ct-onenv-job
   key: ACI
   artifacts:
     - <<: *ct_logs
       name: ct_logs_api_common_internal.tar.gz
-
-api_network:
-  <<: *ct-onenv-job
-  key: APIDNS
-  artifacts:
-    - <<: *ct_logs
-      name: ct_logs_api_network.tar.gz
 
 api_op_provider:
   <<: *ct-onenv-job
@@ -519,6 +496,13 @@ le_oz:
   artifacts:
     - <<: *ct_logs
       name: ct_logs_le_oz.tar.gz
+
+panel:
+  <<: *ct-onenv-job
+  key: PANEL
+  artifacts:
+    - <<: *ct_logs
+      name: ct_logs_panel.tar.gz
 
 service_status:
   <<: *ct-onenv-job
@@ -731,10 +715,7 @@ Coverage report:
     - artifact: ct_logs_api_authentication.tar.gz
     - artifact: ct_logs_api_common_cluster.tar.gz
     - artifact: ct_logs_api_common_current_user.tar.gz
-    - artifact: ct_logs_api_common_emergency_passphrase.tar.gz
-    - artifact: ct_logs_api_common_emergency_passphrase_not_deployed.tar.gz
     - artifact: ct_logs_api_common_internal.tar.gz
-    - artifact: ct_logs_api_network.tar.gz
     - artifact: ct_logs_api_op_provider.tar.gz
     - artifact: ct_logs_api_oz_service_configuration.tar.gz
     - artifact: ct_logs_api_oz_user_management.tar.gz
@@ -757,6 +738,7 @@ Coverage report:
     - artifact: ct_logs_hosts_join.tar.gz
     - artifact: ct_logs_le_op.tar.gz
     - artifact: ct_logs_le_oz.tar.gz
+    - artifact: ct_logs_panel.tar.gz
     - artifact: ct_logs_service_status.tar.gz
     - artifact: ct_logs_model.tar.gz
     - artifact: ct_logs_rest_clusters.tar.gz
