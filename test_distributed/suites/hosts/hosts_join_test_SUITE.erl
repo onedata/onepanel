@@ -9,7 +9,7 @@
 %%% Tests of a node that joins the cluster of another panel and is removed
 %%% from it, on two nodes with no services deployed. The cases depend on
 %%% their order, and leave the nodes as they found them. The scenario also
-%%% serves the tests of the panel before a deployment.
+%%% serves the tests of the panel and of its Oneprovider before a deployment.
 %%% @end
 %%%-------------------------------------------------------------------
 -module(hosts_join_test_SUITE).
@@ -31,14 +31,20 @@
     configuration_tells_that_the_cluster_is_not_deployed/1,
     progress_has_no_marker_set/1,
     dns_is_not_checked/1,
-    web_certificate_is_not_described/1
+    web_certificate_is_not_described/1,
+
+    cluster_configuration_is_not_returned/1,
+    provider_details_are_not_changed_before_its_services_run/1,
+    provider_is_not_unregistered_before_its_services_run/1,
+    provider_is_not_registered_before_its_services_run/1
 ]).
 
 all() -> [
     free_node_is_not_joined_with_a_token_that_is_not_an_invitation,
     free_node_joins_the_cluster_of_the_invitation,
     host_without_services_is_removed,
-    {group, panel_before_deployment}
+    {group, panel_before_deployment},
+    {group, provider_before_deployment}
 ].
 
 groups() -> [
@@ -47,6 +53,12 @@ groups() -> [
         progress_has_no_marker_set,
         dns_is_not_checked,
         web_certificate_is_not_described
+    ]},
+    {provider_before_deployment, [parallel], [
+        cluster_configuration_is_not_returned,
+        provider_details_are_not_changed_before_its_services_run,
+        provider_is_not_unregistered_before_its_services_run,
+        provider_is_not_registered_before_its_services_run
     ]}
 ].
 
@@ -91,13 +103,17 @@ host_without_services_is_removed(Config) ->
 
 
 %%%===================================================================
-%%% Tests of the panel before a deployment (their code:
-%%% panel_before_deployment_test_base)
+%%% Tests of the panel and of its Oneprovider before a deployment (their
+%%% code: panel_before_deployment_test_base,
+%%% provider_before_deployment_test_base)
 %%%===================================================================
 
 
 -define(RUN_PANEL_TEST(Config),
     panel_before_deployment_test_base:?FUNCTION_NAME(element(1, panel_nodes(Config)))
+).
+-define(RUN_PROVIDER_TEST(Config),
+    provider_before_deployment_test_base:?FUNCTION_NAME(element(1, panel_nodes(Config)))
 ).
 
 
@@ -115,6 +131,22 @@ dns_is_not_checked(Config) ->
 
 web_certificate_is_not_described(Config) ->
     ?RUN_PANEL_TEST(Config).
+
+
+cluster_configuration_is_not_returned(Config) ->
+    ?RUN_PROVIDER_TEST(Config).
+
+
+provider_details_are_not_changed_before_its_services_run(Config) ->
+    ?RUN_PROVIDER_TEST(Config).
+
+
+provider_is_not_unregistered_before_its_services_run(Config) ->
+    ?RUN_PROVIDER_TEST(Config).
+
+
+provider_is_not_registered_before_its_services_run(Config) ->
+    ?RUN_PROVIDER_TEST(Config).
 
 
 %%%===================================================================
