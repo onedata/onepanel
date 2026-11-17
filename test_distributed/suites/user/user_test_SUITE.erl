@@ -107,7 +107,12 @@ clusters_of_the_current_user_are_listed(_Config) ->
     lists:foreach(fun(Panel) ->
         Response = get(Panel, ?CLUSTERS_PATH, Member),
         ?assertEqual({Panel, ?HTTP_200_OK, ClusterIds}, {Panel, code(Response), ids(Response)})
-    end, ?PANELS).
+    end, ?PANELS),
+
+    MemberOfOne = member_of_the_clusters(ozw_test_rpc:create_user(), [?PROVIDER_SELECTOR], []),
+    ?assertEqual(
+        [cluster_id(?PROVIDER_SELECTOR)], ids(get(?PROVIDER_SELECTOR, ?CLUSTERS_PATH, MemberOfOne))
+    ).
 
 
 clusters_of_the_current_user_are_not_listed_to_root(_Config) ->
