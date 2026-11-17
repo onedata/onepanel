@@ -34,6 +34,7 @@
     deployed_cluster_is_not_deployed_again/1,
     transfers_mock_is_switched/1,
     provider_is_described_to_a_member_of_its_cluster/1,
+    another_provider_is_described_to_a_member_of_both_clusters/1,
     provider_is_not_described_to_root/1,
     unknown_provider_is_not_found/1
 ]).
@@ -49,11 +50,13 @@ all() -> [
     deployed_cluster_is_not_deployed_again,
     transfers_mock_is_switched,
     provider_is_described_to_a_member_of_its_cluster,
+    another_provider_is_described_to_a_member_of_both_clusters,
     provider_is_not_described_to_root,
     unknown_provider_is_not_found
 ].
 
 -define(PROVIDER_SELECTOR, krakow).
+-define(OTHER_PROVIDER_SELECTOR, paris).
 -define(PANELS, [krakow, paris, zone]).
 
 -define(DETAILS_PATH, <<"/provider">>).
@@ -221,6 +224,24 @@ provider_is_described_to_a_member_of_its_cluster(_Config) ->
             {Panel, code_and_body(describe(Panel, ProviderId, Member))}
         )
     end, ?PANELS).
+
+
+another_provider_is_described_to_a_member_of_both_clusters(_Config) ->
+    OtherProviderId = oct_background:get_provider_id(?OTHER_PROVIDER_SELECTOR),
+    Member = member_of_the_clusters([?PROVIDER_SELECTOR, ?OTHER_PROVIDER_SELECTOR]),
+
+    ?assertEqual(
+        {?HTTP_200_OK, #{
+            <<"id">> => OtherProviderId,
+            <<"cluster">> => OtherProviderId,
+            <<"name">> => oct_background:get_provider_name(?OTHER_PROVIDER_SELECTOR),
+            <<"domain">> => oct_background:get_provider_domain(?OTHER_PROVIDER_SELECTOR),
+            <<"geoLatitude">> => ?PROVIDER_PARIS_GEO_LATITUDE,
+            <<"geoLongitude">> => ?PROVIDER_PARIS_GEO_LONGITUDE,
+            <<"online">> => true
+        }},
+        code_and_body(describe(?PROVIDER_SELECTOR, OtherProviderId, Member))
+    ).
 
 
 %% Root is the panel's own client, whom Onezone doesn't know.
