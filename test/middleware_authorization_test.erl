@@ -257,13 +257,28 @@ who_may_call_test_() ->
 
 %% @private
 assert_callable_by(Who, Method, Path) ->
+    Clients = ?CLIENTS ++ [member_with_every_other_privilege(Who)],
     lists:foreach(fun({ClusterType, BodySpec}) ->
         onepanel_env:set(cluster_type, ClusterType),
         Body = middleware_test_bodies:valid(BodySpec),
-        ExpAnswers = [{Name, expected_answer(Who, Name)} || {Name, _Client} <- ?CLIENTS],
-        Answers = [{Name, answer(Method, Path, Client, Body)} || {Name, Client} <- ?CLIENTS],
+        ExpAnswers = [{Name, expected_answer(Who, Name)} || {Name, _Client} <- Clients],
+        Answers = [{Name, answer(Method, Path, Client, Body)} || {Name, Client} <- Clients],
         ?assertEqual({ClusterType, ExpAnswers}, {ClusterType, Answers})
     end, cluster_types_and_body_specs(Method, Path)).
+
+
+%% @private
+%% A member with every privilege of the cluster but the one that the endpoint
+%% requires (with every one, where it requires none), so that a handler that
+%% takes another privilege for its own shows. Named as a member with
+%% privileges, it may call what a member may.
+member_with_every_other_privilege({member_with, Privilege}) ->
+    {
+        {member_with_all_but, Privilege},
+        ?MEMBER_CLIENT(privileges:cluster_privileges() -- [Privilege])
+    };
+member_with_every_other_privilege(_Who) ->
+    {{member_with_all_but, none}, ?MEMBER_CLIENT(privileges:cluster_privileges())}.
 
 
 %%%===================================================================
