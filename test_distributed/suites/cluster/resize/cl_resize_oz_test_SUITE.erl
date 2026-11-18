@@ -12,7 +12,7 @@
 -module(cl_resize_oz_test_SUITE).
 -author("Bartosz Walkowicz").
 
--include("api_test_runner.hrl").
+-include("panel_test_rest.hrl").
 -include("cluster_deployment_test_utils.hrl").
 -include("names.hrl").
 -include_lib("onenv_ct/include/oct_background.hrl").

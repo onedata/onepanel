@@ -12,7 +12,7 @@
 -module(le_test_base).
 -author("Bartosz Walkowicz").
 
--include("api_test_runner.hrl").
+-include("panel_test_rest.hrl").
 -include("cert_test_utils.hrl").
 
 % Setup/teardown

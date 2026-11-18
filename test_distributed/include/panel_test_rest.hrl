@@ -6,13 +6,14 @@
 %%% @end
 %%%-------------------------------------------------------------------
 %%% @doc
-%%% Definitions of macros used in API (REST) tests.
+%%% Macros and includes shared by the tests that call the REST API of
+%%% Onepanel on a deployment (see panel_test_rest).
 %%% @end
 %%%-------------------------------------------------------------------
 -author("Bartosz Walkowicz").
 
--ifndef(API_TEST_UTILS_HRL).
--define(API_TEST_UTILS_HRL, 1).
+-ifndef(PANEL_TEST_REST_HRL).
+-define(PANEL_TEST_REST_HRL, 1).
 
 -include("authentication.hrl").
 -include_lib("ctool/include/aai/aai.hrl").

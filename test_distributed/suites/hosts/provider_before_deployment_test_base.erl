@@ -15,7 +15,7 @@
 -module(provider_before_deployment_test_base).
 -author("Bartosz Walkowicz").
 
--include("api_test_runner.hrl").
+-include("panel_test_rest.hrl").
 
 %% tests
 -export([

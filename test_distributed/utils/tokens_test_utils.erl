@@ -12,7 +12,7 @@
 -module(tokens_test_utils).
 -author("Bartosz Walkowicz").
 
--include("api_test_runner.hrl").
+-include("panel_test_rest.hrl").
 
 
 %% API

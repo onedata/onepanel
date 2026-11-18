@@ -12,7 +12,7 @@
 -module(cluster_management_test_utils).
 -author("Bartosz Walkowicz").
 
--include("api_test_runner.hrl").
+-include("panel_test_rest.hrl").
 -include("names.hrl").
 -include("cluster_deployment_test_utils.hrl").
 -include_lib("ctool/include/http/codes.hrl").

@@ -14,7 +14,7 @@
 -module(storage_test_utils).
 -author("Bartosz Walkowicz").
 
--include("api_test_runner.hrl").
+-include("panel_test_rest.hrl").
 
 %% Requests
 -export([add/2, add/3, list/1, get/2, modify/4, remove/2]).

@@ -14,7 +14,7 @@
 -module(storage_luma_test_base).
 -author("Bartosz Walkowicz").
 
--include("api_test_runner.hrl").
+-include("panel_test_rest.hrl").
 -include_lib("onenv_ct/include/chart_values.hrl").
 
 %% tests

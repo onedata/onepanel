@@ -12,7 +12,7 @@
 -module(storage_swift_op_test_SUITE).
 -author("Bartosz Walkowicz").
 
--include("api_test_runner.hrl").
+-include("panel_test_rest.hrl").
 -include_lib("onenv_ct/include/oct_background.hrl").
 -include_lib("onenv_ct/include/chart_values.hrl").
 
