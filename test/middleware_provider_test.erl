@@ -234,7 +234,8 @@ provider_test_() ->
 
 
 %% Each service gets a node that no other has, and another number of nodes,
-%% so that hosts given to a wrong service show.
+%% so that hosts given to a wrong service show; the registration and the
+%% delegation of a subdomain differ, so that one flag taken for the other shows.
 deployment_is_started_with_the_whole_configuration() ->
     cluster_is_not_deployed(),
     task_is_started(),
@@ -259,7 +260,7 @@ deployment_is_started_with_the_whole_configuration() ->
                 <<"token">> => <<"token1">>,
                 <<"tokenFile">> => <<"/tmp/token">>,
                 <<"name">> => ?PROVIDER_NAME,
-                <<"subdomainDelegation">> => true,
+                <<"subdomainDelegation">> => false,
                 <<"subdomain">> => ?SUBDOMAIN,
                 <<"domain">> => ?PROVIDER_DOMAIN,
                 <<"letsEncryptEnabled">> => true,
@@ -311,7 +312,7 @@ deployment_is_started_with_the_whole_configuration() ->
                 oneprovider_token => <<"token1">>,
                 oneprovider_token_file => <<"/tmp/token">>,
                 oneprovider_name => ?PROVIDER_NAME,
-                oneprovider_subdomain_delegation => true,
+                oneprovider_subdomain_delegation => false,
                 oneprovider_subdomain => ?SUBDOMAIN,
                 oneprovider_domain => ?PROVIDER_DOMAIN,
                 oneprovider_admin_email => ?ADMIN_EMAIL,

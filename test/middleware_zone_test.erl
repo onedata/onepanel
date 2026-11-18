@@ -154,6 +154,7 @@ zone_test_() ->
 
             fun deployment_is_started_with_the_whole_configuration/0,
             fun deployment_of_the_least_configuration_gets_the_defaults/0,
+            fun deployment_passes_each_policy_on_under_its_own_name/0,
             fun deployment_with_an_unknown_node_is_refused/0,
             fun deployed_onezone_is_not_deployed_again/0,
             fun deployment_without_the_onezone_is_refused/0,
@@ -466,6 +467,37 @@ deployment_of_the_least_configuration_gets_the_defaults() ->
             onezone => #{name => ?ZONE_NAME, domain => ?ZONE_DOMAIN}
         }],
         started_action()
+    ).
+
+
+%% The whole configuration above gives the delegation of subdomains and the
+%% verification of the harvesters' GUI one value; here they differ, so that
+%% each pair of the three flags differs in one of the two deployments.
+deployment_passes_each_policy_on_under_its_own_name() ->
+    in_cluster(onezone),
+    cluster_is_not_deployed(),
+    task_is_started(),
+    ?assertEqual(?TASK_STARTED, deploy(?LEAST_DEPLOYMENT#{
+        <<"onezone">> => #{
+            <<"name">> => ?ZONE_NAME,
+            <<"domainName">> => ?ZONE_DOMAIN,
+            <<"policies">> => #{
+                <<"oneproviderRegistration">> => <<"open">>,
+                <<"subdomainDelegation">> => false,
+                <<"guiPackageVerification">> => false,
+                <<"harvesterGuiPackageVerification">> => true
+            }
+        }
+    })),
+    [?SERVICE_OZ, deploy, #{cluster := #{?SERVICE_OZW := WorkerCtx}}] = started_action(),
+    ?assertEqual(
+        #{
+            oneprovider_registration => <<"open">>,
+            subdomain_delegation => false,
+            gui_package_verification => false,
+            harvester_gui_package_verification => true
+        },
+        maps:get(policies, WorkerCtx)
     ).
 
 
