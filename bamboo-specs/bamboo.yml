@@ -76,11 +76,6 @@ stages:
         - panel
         - provider
         - service_status
-        - rest_clusters
-        - rest_onepanel
-        - rest_oneprovider
-        - rest_onezone
-        - rest_service
         - service
         - service_onepanel
         - services
@@ -577,41 +572,6 @@ model: &ct-job
   requirements: *requirements
   artifact-subscriptions: *artifact-onepanel
 
-rest_clusters:
-  <<: *ct-job
-  key: RCLUSTER
-  artifacts:
-    - <<: *ct_logs
-      name: ct_logs_rest_clusters.tar.gz
-
-rest_onepanel:
-  <<: *ct-job
-  key: RO
-  artifacts:
-    - <<: *ct_logs
-      name: ct_logs_rest_onepanel.tar.gz
-
-rest_oneprovider:
-  <<: *ct-job
-  key: ROP
-  artifacts:
-    - <<: *ct_logs
-      name: ct_logs_rest_oneprovider.tar.gz
-
-rest_onezone:
-  <<: *ct-job
-  key: RESZ
-  artifacts:
-    - <<: *ct_logs
-      name: ct_logs_rest_onezone.tar.gz
-
-rest_service:
-  <<: *ct-job
-  key: RS
-  artifacts:
-    - <<: *ct_logs
-      name: ct_logs_rest_service.tar.gz
-
 service:
   <<: *ct-job
   key: SER
@@ -721,11 +681,6 @@ Coverage report:
     - artifact: ct_logs_provider.tar.gz
     - artifact: ct_logs_service_status.tar.gz
     - artifact: ct_logs_model.tar.gz
-    - artifact: ct_logs_rest_clusters.tar.gz
-    - artifact: ct_logs_rest_onepanel.tar.gz
-    - artifact: ct_logs_rest_oneprovider.tar.gz
-    - artifact: ct_logs_rest_onezone.tar.gz
-    - artifact: ct_logs_rest_service.tar.gz
     - artifact: ct_logs_service.tar.gz
     - artifact: ct_logs_service_onepanel.tar.gz
     - artifact: ct_logs_services.tar.gz
