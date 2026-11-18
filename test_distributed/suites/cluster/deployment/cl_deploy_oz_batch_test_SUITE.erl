@@ -1,6 +1,6 @@
 %%%-------------------------------------------------------------------
 %%% @author Bartosz Walkowicz
-%%% @copyright (C) 2024 ACK CYFRONET AGH
+%%% @copyright (C) 2024 Onedata (onedata.org)
 %%% This software is released under the MIT license
 %%% cited in 'LICENSE.txt'.
 %%% @end
@@ -32,6 +32,8 @@ all() -> [
     deploy_using_batch_config_test
 ].
 
+-define(CONFIGURATION_PATH, <<"/zone/configuration">>).
+
 -define(OZ_NAME, <<"zone">>).
 
 -define(ADMIN_USERNAME, <<"admin">>).
@@ -56,31 +58,47 @@ deploy_using_batch_config_test(Config) ->
 
     cluster_management_test_utils:assert_onedata_service_domain(zone, undefined),
 
-    deploy(OzPanelNode1, OzIpHost1, #{
-        <<"cluster">> => #{
-            <<"nodes">> => #{
-                <<"node-1">> => #{
-                    <<"hostname">> => str_utils:to_binary(OzHost1),
-                    <<"externalIp">> => ip_test_utils:encode_ip(OzIpHost1)
-                },
-                <<"node-2">> => #{
-                    <<"hostname">> => str_utils:to_binary(OzHost2),
-                    <<"externalIp">> => ip_test_utils:encode_ip(OzIpHost2)
-                }
+    Host1 = str_utils:to_binary(OzHost1),
+    Host2 = str_utils:to_binary(OzHost2),
+    Cluster = #{
+        <<"nodes">> => #{
+            <<"node-1">> => #{
+                <<"hostname">> => Host1,
+                <<"externalIp">> => ip_test_utils:encode_ip(OzIpHost1)
             },
-            <<"managers">> => #{
-                <<"mainNode">> => <<"node-1">>,
-                <<"nodes">> => [<<"node-1">>]
-            },
-            % Workers are not placed on all nodes to assert e.g. proper onedata_service env setup
-            % (2 panel nodes and only 1 worker node)
-            <<"workers">> => #{
-                <<"nodes">> => [<<"node-1">>]
-            },
-            <<"databases">> => #{
-                <<"nodes">> => [<<"node-2">>]
+            <<"node-2">> => #{
+                <<"hostname">> => Host2,
+                <<"externalIp">> => ip_test_utils:encode_ip(OzIpHost2)
             }
         },
+        <<"managers">> => #{
+            <<"mainNode">> => <<"node-1">>,
+            <<"nodes">> => [<<"node-1">>]
+        },
+        % Workers are not placed on all nodes to assert e.g. proper onedata_service env setup
+        % (2 panel nodes and only 1 worker node)
+        <<"workers">> => #{
+            <<"nodes">> => [<<"node-1">>]
+        },
+        <<"databases">> => #{
+            <<"nodes">> => [<<"node-2">>]
+        }
+    },
+
+    panel_test_rest:assert_refused(
+        ?ERROR_NOT_FOUND,
+        panel_test_rest:get(OzPanelNode1, ?CONFIGURATION_PATH, request_opts(OzIpHost1))
+    ),
+    % refused before anything starts; on a deployed cluster another refusal comes first
+    panel_test_rest:assert_refused(
+        ?ERR_MISSING_REQUIRED_VALUE(<<"onezone">>),
+        panel_test_rest:post(OzPanelNode1, ?CONFIGURATION_PATH, (request_opts(OzIpHost1))#{
+            json => #{<<"cluster">> => Cluster}
+        })
+    ),
+
+    deploy(OzPanelNode1, OzIpHost1, #{
+        <<"cluster">> => Cluster,
         <<"onezone">> => #{
             <<"name">> => ?OZ_NAME,
             % Submit uppercased domain to later assert it was downcased
@@ -96,9 +114,21 @@ deploy_using_batch_config_test(Config) ->
     }),
     cluster_management_test_utils:refresh_oct(Config),
 
-    ?assertMatch(
-        #{<<"onezone">> := #{<<"domainName">> := OzDomain, <<"name">> := ?OZ_NAME, <<"configured">> := true}},
-        get_zone_configuration()
+    ?assertEqual(
+        #{
+            <<"cluster">> => #{
+                % the node that the deployment was asked of
+                <<"master">> => Host1,
+                <<"hosts">> => lists:sort([Host1, Host2]),
+                <<"databases">> => #{<<"hosts">> => [Host2]},
+                <<"managers">> => #{<<"mainHost">> => Host1, <<"hosts">> => [Host1]},
+                <<"workers">> => #{<<"hosts">> => [Host1]}
+            },
+            <<"onezone">> => #{
+                <<"domainName">> => OzDomain, <<"name">> => ?OZ_NAME, <<"configured">> => true
+            }
+        },
+        with_panel_hosts_sorted(get_zone_configuration())
     ),
     cluster_management_test_utils:assert_onedata_service_domain(zone, OzDomain),
     assert_users_created(),
@@ -134,14 +164,19 @@ end_per_suite(_Config) ->
 
 
 %% @private
-deploy(OzPanelNode, OzPanelHostIp, BatchConfig) ->
-    OzRequestOpts = #{
+request_opts(OzPanelHostIp) ->
+    #{
         auth => root,
         % zone is not deployed yet and as such requests must be made using host ip
         hostname => ip_test_utils:encode_ip(OzPanelHostIp)
-    },
+    }.
+
+
+%% @private
+deploy(OzPanelNode, OzPanelHostIp, BatchConfig) ->
+    OzRequestOpts = request_opts(OzPanelHostIp),
     {ok, ?HTTP_202_ACCEPTED, _, Resp} = panel_test_rest:post(
-        OzPanelNode, <<"/zone/configuration">>, OzRequestOpts#{json => BatchConfig}
+        OzPanelNode, ?CONFIGURATION_PATH, OzRequestOpts#{json => BatchConfig}
     ),
     TaskId = maps:get(<<"taskId">>, Resp),
 
@@ -156,9 +191,15 @@ deploy(OzPanelNode, OzPanelHostIp, BatchConfig) ->
 get_zone_configuration() ->
     {ok, _, _, Details} = ?assertMatch(
         {ok, ?HTTP_200_OK, _, _},
-        panel_test_rest:get(zone, <<"/zone/configuration">>, #{auth => root})
+        panel_test_rest:get(zone, ?CONFIGURATION_PATH, #{auth => root})
     ),
     Details.
+
+
+%% @private
+%% The panel lists its hosts in no particular order.
+with_panel_hosts_sorted(#{<<"cluster">> := Cluster = #{<<"hosts">> := Hosts}} = Configuration) ->
+    Configuration#{<<"cluster">> => Cluster#{<<"hosts">> => lists:sort(Hosts)}}.
 
 
 %% @private
@@ -166,8 +207,8 @@ assert_users_created() ->
     % Only default admin and users listed in batch config should exist
     ?assertEqual(2, length(ozw_test_rpc:list_users())),
 
-    ozw_test_rpc:are_basic_credentials_valid(?ADMIN_USERNAME, ?ONENV_EMERGENCY_PASSPHRASE),
-    ozw_test_rpc:are_basic_credentials_valid(?NON_ADMIN_USERNAME, ?NON_ADMIN_PASSWORD),
+    ?assert(ozw_test_rpc:are_basic_credentials_valid(?ADMIN_USERNAME, ?ONENV_EMERGENCY_PASSPHRASE)),
+    ?assert(ozw_test_rpc:are_basic_credentials_valid(?NON_ADMIN_USERNAME, ?NON_ADMIN_PASSWORD)),
 
     % and both of them should belong to the admins group
     ?assertEqual(
