@@ -1,6 +1,6 @@
 %%%--------------------------------------------------------------------
 %%% @author Bartosz Walkowicz
-%%% @copyright (C) 2024 ACK CYFRONET AGH
+%%% @copyright (C) 2024 Onedata (onedata.org)
 %%% This software is released under the MIT license
 %%% cited in 'LICENSE.txt'.
 %%% @end
@@ -22,7 +22,8 @@
 %% API
 -export([
     get_panel_nodes/1,
-    get_worker_nodes/1
+    get_worker_nodes/1,
+    to_hostnames/1
 ]).
 
 
@@ -39,3 +40,8 @@ get_panel_nodes(ProviderSelector) -> oct_background:get_provider_panels(Provider
 -spec get_worker_nodes(oct_background:entity_selector()) -> [node()].
 get_worker_nodes(zone) -> oct_background:get_zone_nodes();
 get_worker_nodes(ProviderSelector) -> oct_background:get_provider_nodes(ProviderSelector).
+
+
+-spec to_hostnames([node()]) -> [binary()].
+to_hostnames(Nodes) ->
+    [list_to_binary(utils:get_host(Node)) || Node <- Nodes].

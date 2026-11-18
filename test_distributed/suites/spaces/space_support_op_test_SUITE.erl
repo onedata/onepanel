@@ -552,7 +552,8 @@ revoke_support(SpaceId) ->
 
 %% @private
 storage_id() ->
-    api_test_utils:get_storage_id_by_name(?PROVIDER_SELECTOR, ?STORAGE_NAME).
+    [StorageId | _] = storage_test_utils:ids_named(?PROVIDER_SELECTOR, ?STORAGE_NAME),
+    StorageId.
 
 
 %% @private

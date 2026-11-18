@@ -93,5 +93,5 @@ add_imported_storage(ProviderSelector, FilesCount) ->
 %%--------------------------------------------------------------------
 -spec provider_hostnames(oct_background:entity_selector()) -> [binary()].
 provider_hostnames(ProviderSelector) ->
-    api_test_utils:to_hostnames(oct_background:get_provider_nodes(ProviderSelector)).
+    panel_test_utils:to_hostnames(oct_background:get_provider_nodes(ProviderSelector)).
 

@@ -203,7 +203,7 @@ hosts_listed(Config) ->
 %% @private
 %% The hosts of the cluster, in order; the scenario gives each cluster one.
 hostnames(Config) ->
-    lists:sort(api_test_utils:to_hostnames(panel_test_utils:get_worker_nodes(selector(Config)))).
+    lists:sort(panel_test_utils:to_hostnames(panel_test_utils:get_worker_nodes(selector(Config)))).
 
 
 %% @private

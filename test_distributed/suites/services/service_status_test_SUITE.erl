@@ -213,7 +213,7 @@ on_host(Path, Host) ->
 %% @private
 %% The hosts of the cluster; in the scenario every service runs on each.
 hostnames(Config) ->
-    api_test_utils:to_hostnames(panel_test_utils:get_worker_nodes(selector(Config))).
+    panel_test_utils:to_hostnames(panel_test_utils:get_worker_nodes(selector(Config))).
 
 
 %% @private

@@ -441,5 +441,5 @@ provider_hostnames() ->
 %% @private
 -spec create_and_support_space() -> SpaceId :: binary().
 create_and_support_space() ->
-    StorageId = api_test_utils:get_storage_id_by_name(?PROVIDER_SELECTOR, ?STORAGE_NAME),
+    [StorageId | _] = storage_test_utils:ids_named(?PROVIDER_SELECTOR, ?STORAGE_NAME),
     space_test_utils:create_and_support_space(?PROVIDER_SELECTOR, StorageId, ?SUPPORT_SIZE).
