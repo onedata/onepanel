@@ -51,7 +51,8 @@ luma_test_() ->
         fun db_is_cleared/0,
         fun user_mapping_is_added/0,
         fun added_user_mapping_needs_credentials_of_the_type_of_the_storage/0,
-        fun user_mapping_is_modified/0
+        fun user_mapping_is_modified/0,
+        fun user_mapping_is_modified_without_its_display_uid/0
     ]
     ++ mappings_are_read_from_the_db_whatever_the_feed()
     ++ mappings_are_read_from_the_local_feed()
@@ -142,6 +143,24 @@ user_mapping_is_modified() ->
     ),
     % only the credentials are checked: what else a modification should send
     % on, and in what form, isn't settled
+    ?assertMatch(
+        [[?STORAGE_ID, <<"user1">>, #{<<"storageCredentials">> := #{<<"uid">> := <<"1000">>}}]],
+        calls_of(luma_storage_users_update)
+    ).
+
+
+%% The UID that Oneclient shows for the owner of a file is optional in a
+%% modification, as in an addition.
+user_mapping_is_modified_without_its_display_uid() ->
+    meck:expect(op_worker_rpc, luma_storage_users_update, fun(_, _, _) -> ok end),
+    ?assertEqual(
+        ok,
+        middleware_test_utils:patch(
+            <<?LOCAL_FEED_PATH/binary, "/storage_access/all/onedata_user_to_credentials/user1">>,
+            ?MEMBER_CLIENT([?CLUSTER_UPDATE]),
+            #{<<"storageCredentials">> => #{<<"type">> => ?STORAGE_TYPE, <<"uid">> => 1000}}
+        )
+    ),
     ?assertMatch(
         [[?STORAGE_ID, <<"user1">>, #{<<"storageCredentials">> := #{<<"uid">> := <<"1000">>}}]],
         calls_of(luma_storage_users_update)
