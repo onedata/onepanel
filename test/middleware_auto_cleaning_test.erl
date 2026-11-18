@@ -7,13 +7,16 @@
 %%%-------------------------------------------------------------------
 %%% @doc
 %%% Unit tests of the REST endpoints of a space's auto-cleaning, down to the
-%%% mocked process/1 of their handlers.
+%%% mocked process/1 of their handlers; the start of a cleaning, whose
+%%% answer depends on what its step returns, down to the mocked executor.
 %%% @end
 %%%-------------------------------------------------------------------
 -module(middleware_auto_cleaning_test).
 -author("Bartosz Walkowicz").
 
 -include("middleware_test.hrl").
+-include("names.hrl").
+-include("service.hrl").
 
 -define(CONFIGURATION_HANDLER, space_auto_cleaning_configuration_get_middleware_handler).
 -define(CONFIGURE_HANDLER, space_auto_cleaning_configuration_update_middleware_handler).
@@ -50,6 +53,8 @@ auto_cleaning_test_() ->
         fun auto_cleaning_is_configured/0,
         fun status_is_returned/0,
         fun started_cleaning_is_answered_with_its_report/0,
+        fun cleaning_begun_by_op_worker_is_answered_with_its_report/0,
+        fun cleaning_needless_to_op_worker_is_answered_without_a_report/0,
         fun cleaning_is_cancelled/0,
         fun reports_are_listed/0,
         fun reports_are_listed_from_the_first_one_by_default/0,
@@ -121,6 +126,27 @@ started_cleaning_is_answered_with_its_report() ->
             <<?AUTO_CLEANING, "/start">>, ?MEMBER_CLIENT([?CLUSTER_UPDATE]), #{}
         )
     ).
+
+
+cleaning_begun_by_op_worker_is_answered_with_its_report() ->
+    process_runs(?START_HANDLER),
+    executor_answers_the_start_with({ok, <<"report1">>}),
+    ?assertMatch(
+        {ok, #rest_resp{code = ?HTTP_202_ACCEPTED, body = #{<<"reportId">> := <<"report1">>}}},
+        start_cleaning()
+    ),
+    ?assertMatch(
+        #{space_id := <<"space1">>},
+        meck:capture(first, service, apply_sync, [?SERVICE_OP, start_auto_cleaning, '_'], 3)
+    ).
+
+
+%% Op-worker finds a cleaning needless when there is nothing to clean or one
+%% already runs: no report begins.
+cleaning_needless_to_op_worker_is_answered_without_a_report() ->
+    process_runs(?START_HANDLER),
+    executor_answers_the_start_with(no_need),
+    ?assertEqual(ok, start_cleaning()).
 
 
 cleaning_is_cancelled() ->
@@ -198,6 +224,33 @@ setup() ->
 %% @private
 reset() ->
     middleware_test_utils:reset(?HANDLERS).
+
+
+%% @private
+start_cleaning() ->
+    middleware_test_utils:post(
+        <<?AUTO_CLEANING, "/start">>, ?MEMBER_CLIENT([?CLUSTER_UPDATE]), #{}
+    ).
+
+
+%% @private
+%% Lets the handler's own process/1 run in place of the mock that reset/0 sets.
+process_runs(Handler) ->
+    meck:expect(Handler, process, fun(State) -> meck:passthrough([State]) end).
+
+
+%% @private
+%% What the executor returns for the start of a cleaning whose one step gave
+%% the result on the host of the test.
+executor_answers_the_start_with(Result) ->
+    meck:expect(service, apply_sync, fun(?SERVICE_OP, start_auto_cleaning, _Ctx) -> [
+        #step_begin{module = service_oneprovider, function = start_auto_cleaning},
+        #step_end{
+            module = service_oneprovider, function = start_auto_cleaning,
+            good_bad_results = {[{'onepanel@host1', Result}], []}
+        },
+        #action_end{service = ?SERVICE_OP, action = start_auto_cleaning, result = ok}
+    ] end).
 
 
 %% @private
