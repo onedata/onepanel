@@ -165,6 +165,8 @@ panel_test_() ->
             ?TEST(finished_task_lists_its_steps),
             ?TEST(running_task_lists_the_steps_done),
             ?TEST(failed_task_tells_its_error),
+            ?TEST(task_tells_the_error_of_the_client_before_that_of_the_server),
+            ?TEST(action_failed_before_its_first_step_tells_its_error),
             ?TEST(task_gone_before_it_is_read_is_not_found),
             ?TEST(test_image_is_a_png_of_one_pixel)
         ])
@@ -659,6 +661,47 @@ failed_task_tells_its_error() ->
     ).
 
 
+%% Of the errors that the hosts of a failed step give, the task tells one that
+%% the client caused (4xx) before one of the server (5xx), with the hosts that
+%% gave it.
+task_tells_the_error_of_the_client_before_that_of_the_server() ->
+    task_has(
+        step_failed_on_hosts(?SERVICE_PANEL, deploy, module1, function1, [
+            {'onepanel@host1', ?ERR_INTERNAL_SERVER_ERROR(undefined)},
+            {'onepanel@host2', ?ERR_MALFORMED_DATA}
+        ]),
+        1
+    ),
+    ?assertMatch(
+        #{
+            <<"status">> := <<"error">>,
+            <<"error">> := #{
+                <<"id">> := <<"errorOnNodes">>,
+                <<"details">> := #{
+                    <<"hostnames">> := [<<"host2">>],
+                    <<"error">> := #{<<"id">> := <<"malformedData">>}
+                }
+            }
+        },
+        json_body(middleware_test_utils:get(?TASK_PATH, ?MEMBER))
+    ).
+
+
+%% An action may fail before its first step (when its hosts can't be verified),
+%% and the executor may fail to count its steps. Only the status and the error
+%% are asserted: the answer then lacks `steps` and `totalSteps`, which the API
+%% requires.
+action_failed_before_its_first_step_tells_its_error() ->
+    task_has(
+        [#action_end{service = ?SERVICE_PANEL, action = deploy, result = ?ERROR_TIMEOUT}],
+        {error, steps_not_counted}
+    ),
+    ?assertMatch(
+        #{<<"status">> := <<"error">>, <<"error">> := #{<<"id">> := <<"timeout">>}},
+        json_body(middleware_test_utils:get(?TASK_PATH, ?MEMBER))
+    ).
+
+
 task_gone_before_it_is_read_is_not_found() ->
     task_has(?ONP_ERR_DOC_NOT_FOUND, ?ONP_ERR_DOC_NOT_FOUND),
     ?assertEqual(?ERROR_NOT_FOUND, middleware_test_utils:get(?TASK_PATH, ?MEMBER)).
@@ -878,7 +921,13 @@ step_done(Service, Action, Module, Function, Result) ->
 %% @private
 %% As step_done/5, for a step that failed on the host of the test.
 step_failed(Service, Action, Module, Function, Error) ->
-    BadResults = {[], [{'onepanel@host1', Error}]},
+    step_failed_on_hosts(Service, Action, Module, Function, [{'onepanel@host1', Error}]).
+
+
+%% @private
+%% As step_failed/5, for a step that failed on each of the nodes with its error.
+step_failed_on_hosts(Service, Action, Module, Function, NodesErrors) ->
+    BadResults = {[], NodesErrors},
     step(Module, Function, BadResults) ++ [#action_end{
         service = Service, action = Action, result = {error, {Module, Function, BadResults}}
     }].
