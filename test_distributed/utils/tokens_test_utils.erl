@@ -18,6 +18,7 @@
 %% API
 -export([
     create_access_token/1,
+    create_access_token/2,
     create_provider_registration_token/1
 ]).
 
@@ -32,11 +33,17 @@
 
 -spec create_access_token(od_user:id()) -> tokens:serialized().
 create_access_token(UserId) ->
+    create_access_token(UserId, []).
+
+
+%% @doc The token carries the caveats besides the time caveat.
+-spec create_access_token(od_user:id(), [caveats:caveat()]) -> tokens:serialized().
+create_access_token(UserId, Caveats) ->
     Now = ozw_test_rpc:timestamp_seconds(),
 
     Token = ozw_test_rpc:create_user_temporary_token(?USER(UserId), UserId, #{
         <<"type">> => ?ACCESS_TOKEN,
-        <<"caveats">> => [#cv_time{valid_until = Now + ?DEFAULT_TEMP_CAVEAT_TTL}]
+        <<"caveats">> => [#cv_time{valid_until = Now + ?DEFAULT_TEMP_CAVEAT_TTL} | Caveats]
     }),
     {ok, SerializedToken} = tokens:serialize(Token),
     SerializedToken.

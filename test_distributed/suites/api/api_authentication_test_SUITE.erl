@@ -15,6 +15,9 @@
 -author("Bartosz Walkowicz").
 
 -include("panel_test_rest.hrl").
+-include("http/gui_paths.hrl").
+-include_lib("ctool/include/aai/caveats.hrl").
+-include_lib("ctool/include/graph_sync/gri.hrl").
 -include_lib("ctool/include/privileges.hrl").
 -include_lib("onenv_ct/include/oct_background.hrl").
 
@@ -24,9 +27,12 @@
 %% tests
 -export([
     root_authenticates_with_the_emergency_passphrase/1,
+    root_authenticates_with_the_token_of_its_gui_session/1,
+    forged_token_of_a_gui_session_is_refused/1,
     wrong_basic_credentials_are_refused/1,
     cluster_member_authenticates_with_an_onezone_token/1,
     privileges_of_a_cluster_member_are_honoured/1,
+    api_caveat_of_a_token_limits_what_it_authorizes/1,
     user_outside_the_cluster_is_refused/1,
     invalid_token_is_refused/1,
     request_without_credentials_is_taken_for_a_guest/1,
@@ -36,9 +42,12 @@
 
 all() -> [
     root_authenticates_with_the_emergency_passphrase,
+    root_authenticates_with_the_token_of_its_gui_session,
+    forged_token_of_a_gui_session_is_refused,
     wrong_basic_credentials_are_refused,
     cluster_member_authenticates_with_an_onezone_token,
     privileges_of_a_cluster_member_are_honoured,
+    api_caveat_of_a_token_limits_what_it_authorizes,
     user_outside_the_cluster_is_refused,
     invalid_token_is_refused,
     request_without_credentials_is_taken_for_a_guest,
@@ -68,6 +77,34 @@ root_authenticates_with_the_emergency_passphrase(_Config) ->
         ?assertMatch(
             {ok, ?HTTP_200_OK, _, _},
             panel_test_rest:get(Panel, ?MEMBER_ENDPOINT, #{auth => root})
+        )
+    end).
+
+
+%% The GUI logs in with the passphrase and authorizes its requests with the
+%% token of its session.
+root_authenticates_with_the_token_of_its_gui_session(_Config) ->
+    foreach_panel(fun(Panel) ->
+        Token = log_in_to_the_gui_as_root(Panel),
+        ?assertMatch(
+            {ok, ?HTTP_200_OK, _, _},
+            panel_test_rest:get(panel_node(Panel), ?MEMBER_ENDPOINT, #{auth => {token, Token}})
+        )
+    end).
+
+
+%% A token names its session and is one of the tokens issued for it.
+forged_token_of_a_gui_session_is_refused(_Config) ->
+    foreach_panel(fun(Panel) ->
+        [Prefix, SessionId, _Issued] = binary:split(
+            log_in_to_the_gui_as_root(Panel), <<?ONEPANEL_TOKEN_SEPARATOR>>, [global]
+        ),
+        Forged = str_utils:join_binary(
+            [Prefix, SessionId, <<"forged">>], <<?ONEPANEL_TOKEN_SEPARATOR>>
+        ),
+        assert_refused(
+            ?ERR_UNAUTHORIZED(?ERR_TOKEN_INVALID),
+            panel_test_rest:get(panel_node(Panel), ?MEMBER_ENDPOINT, #{auth => {token, Forged}})
         )
     end).
 
@@ -109,6 +146,28 @@ privileges_of_a_cluster_member_are_honoured(_Config) ->
         assert_refused(
             ?ERR_FORBIDDEN,
             panel_test_rest:post(Panel, ?INVITE_TOKENS_ENDPOINT, #{auth => {token, Unprivileged}})
+        )
+    end).
+
+
+%% The token's own limits, which Onezone hands over with its subject, apply
+%% to the panel's endpoints: an API caveat lets through only what it lists.
+%% The panel reads the user's details from Onezone with the token itself, so
+%% the caveat lets that through too.
+api_caveat_of_a_token_limits_what_it_authorizes(_Config) ->
+    foreach_panel(fun(Panel) ->
+        Caveat = #cv_api{whitelist = [
+            {service_type_of(Panel), get, ?GRI_PATTERN(onp_panel, <<"*">>, <<"cookie">>)},
+            {?OZ_WORKER, get, ?GRI_PATTERN(od_user, <<"*">>, <<"*">>, '*')}
+        ]},
+        Token = create_cluster_member(Panel, [], [Caveat]),
+        ?assertMatch(
+            {ok, ?HTTP_200_OK, _, _},
+            panel_test_rest:get(Panel, ?PEER_ENDPOINT, #{auth => {token, Token}})
+        ),
+        assert_refused(
+            ?ERR_UNAUTHORIZED(?ERR_TOKEN_CAVEAT_UNVERIFIED(Caveat)),
+            panel_test_rest:get(Panel, ?MEMBER_ENDPOINT, #{auth => {token, Token}})
         )
     end).
 
@@ -200,17 +259,53 @@ panel_node(Panel) ->
 -spec create_cluster_member(oct_background:entity_selector(), [privileges:cluster_privilege()]) ->
     tokens:serialized().
 create_cluster_member(Panel, Privileges) ->
+    create_cluster_member(Panel, Privileges, []).
+
+
+%% @private
+%% As create_cluster_member/2, with a token that carries the caveats.
+-spec create_cluster_member(
+    oct_background:entity_selector(), [privileges:cluster_privilege()], [caveats:caveat()]
+) ->
+    tokens:serialized().
+create_cluster_member(Panel, Privileges, Caveats) ->
     UserId = ozw_test_rpc:create_user(),
     ClusterId = panel_test_rpc:get_cluster_id(panel_node(Panel)),
     ozw_test_rpc:add_user_to_cluster(ClusterId, UserId, Privileges),
-    tokens_test_utils:create_access_token(UserId).
+    tokens_test_utils:create_access_token(UserId, Caveats).
+
+
+%% @private
+%% Logs in to the GUI of the panel with the emergency passphrase, as the GUI
+%% does, and returns the token of the session. Both requests go to one node,
+%% which keeps the session.
+-spec log_in_to_the_gui_as_root(oct_background:entity_selector()) -> binary().
+log_in_to_the_gui_as_root(Panel) ->
+    Node = panel_node(Panel),
+    {ok, ?HTTP_204_NO_CONTENT, #{?HDR_SET_COOKIE := SetCookie}, _} = panel_test_rest:post(
+        Node, <<?LOGIN_PATH>>, #{auth => root, rest_prefix => false}
+    ),
+    CookieKey = panel_test_rpc:call(Node, gui_session_plugin, session_cookie_key, []),
+    {CookieKey, SessionId} = proplists:lookup(CookieKey, hackney_cookie:parse_cookie(SetCookie)),
+    {ok, ?HTTP_200_OK, _, #{<<"token">> := Token}} = panel_test_rest:post(
+        Node, <<?GUI_PREAUTHORIZE_PATH>>, #{
+            rest_prefix => false,
+            headers => #{?HDR_COOKIE => <<CookieKey/binary, "=", SessionId/binary>>}
+        }
+    ),
+    Token.
 
 
 %% @private
 service_of(Panel) ->
+    ?SERVICE(service_type_of(Panel), oct_background:to_entity_id(Panel)).
+
+
+%% @private
+service_type_of(Panel) ->
     case oct_background:to_entity_id(Panel) of
-        <<"onezone">> = EntityId -> ?SERVICE(?OZ_PANEL, EntityId);
-        EntityId -> ?SERVICE(?OP_PANEL, EntityId)
+        <<"onezone">> -> ?OZ_PANEL;
+        _ -> ?OP_PANEL
     end.
 
 

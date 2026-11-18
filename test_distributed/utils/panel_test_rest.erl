@@ -46,6 +46,8 @@
     method => http_client:method(),
     hostname => binary(),
     path => binary(),
+    % false for a path outside the REST API, such as the GUI's login
+    rest_prefix => boolean(),
 
     proxy => boolean(),
     recv_timeout => integer(),
@@ -183,7 +185,13 @@ build_url(Node, RequestArgs) ->
         undefined -> get_host_address(Node);
         Hostname -> Hostname
     end,
-    {ok, RestPrefix} = test_utils:get_env(Node, ?APP_NAME, rest_api_prefix),
+    RestPrefix = case maps:get(rest_prefix, RequestArgs, true) of
+        true ->
+            {ok, Prefix} = test_utils:get_env(Node, ?APP_NAME, rest_api_prefix),
+            Prefix;
+        false ->
+            ""
+    end,
     Path = maps:get(path, RequestArgs),
 
     PortBin = case maps:get(proxy, RequestArgs, false) of
