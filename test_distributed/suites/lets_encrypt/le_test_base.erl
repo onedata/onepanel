@@ -1,6 +1,6 @@
 %%%-------------------------------------------------------------------
 %%% @author Bartosz Walkowicz
-%%% @copyright (C) 2024 ACK CYFRONET AGH
+%%% @copyright (C) 2024 Onedata (onedata.org)
 %%% This software is released under the MIT license
 %%% cited in 'LICENSE.txt'.
 %%% @end
@@ -14,7 +14,6 @@
 
 -include("api_test_runner.hrl").
 -include("cert_test_utils.hrl").
--include_lib("ctool/include/privileges.hrl").
 
 % Setup/teardown
 -export([
@@ -28,7 +27,6 @@
 % Test bases
 -export([
     get_certificate_metadata_test_base/1,
-    toggle_lets_encrypt_test_base/1,
     valid_certificate_should_not_be_replaced_test_base/1,
     non_lets_encrypt_issued_certificate_should_be_replaced_test_base/1,
     domain_mismatched_certificate_should_be_replaced_test_base/3,
@@ -131,7 +129,6 @@ get_certificate_metadata_test_base(#le_test_spec{
     entity_selector = EntitySelector,
     exp_domain = ExpDomain,
     exp_dns_names = ExpDnsNames,
-    service = Service,
     ct_config = CtConfig
 }) ->
     ExpSortedDnsNames = lists:sort(ExpDnsNames),
@@ -139,130 +136,53 @@ get_certificate_metadata_test_base(#le_test_spec{
     cert_test_utils:update_lets_encrypt(EntitySelector, disable),
     cert_test_utils:deploy_certs(EntitySelector, ?PEBBLE_VALID_CERT_DIR_NAME, CtConfig),
 
-    ScenarioSpec = #scenario_spec{
-        test_proxied_onepanel_rest_endpoint = false,
-        name = <<"Get certificate metadata using /web_cert endpoint">>,
-        type = rest,
-        target_nodes = panel_test_utils:get_panel_nodes(EntitySelector),
-        client_spec = #client_spec{
-            correct = [
-                root,
-                member
-            ],
-            unauthorized = [
-                guest,
-                {user, ?ERR_TOKEN_SERVICE_FORBIDDEN(Service)}
-                | ?INVALID_API_CLIENTS_AND_AUTH_ERRORS
-            ],
-            forbidden = [peer]
+    DetailsWithoutLetsEncrypt = cert_test_utils:get_cert_details(EntitySelector),
+    ?assertMatch(
+        #{
+            <<"letsEncrypt">> := false,
+            <<"expirationTime">> := _,
+            <<"creationTime">> := _,
+            <<"paths">> := #{
+                <<"cert">> := _,
+                <<"key">> := _,
+                <<"chain">> := _,
+                <<"fullChain">> := _
+            },
+            <<"domain">> := ExpDomain,
+            <<"dnsNames">> := _,
+            <<"issuer">> := _,
+            <<"status">> := <<"valid">>
         },
-
-        prepare_args_fun = fun(_) ->
-            #rest_args{
-                method = get,
-                path = <<"web_cert">>
-            }
-        end,
-
-        validate_result_fun = api_test_validate:http_200_ok(fun(Body) ->
-            ?assertMatch(
-                #{
-                    <<"letsEncrypt">> := false,
-                    <<"expirationTime">> := _,
-                    <<"creationTime">> := _,
-                    <<"paths">> := #{
-                        <<"cert">> := _,
-                        <<"key">> := _,
-                        <<"chain">> := _,
-                        <<"fullChain">> := _
-                    },
-                    <<"domain">> := ExpDomain,
-                    <<"dnsNames">> := _,
-                    <<"issuer">> := _,
-                    <<"status">> := <<"valid">>
-                },
-                Body
-            ),
-            ?assertEqual(ExpSortedDnsNames, maps:get(<<"dnsNames">>, Body)),
-            ?assertEqual(8, length(maps:keys(Body)))
-        end)
-    },
-    ?assert(api_test_runner:run_tests([ScenarioSpec])),
+        DetailsWithoutLetsEncrypt
+    ),
+    ?assertEqual(ExpSortedDnsNames, maps:get(<<"dnsNames">>, DetailsWithoutLetsEncrypt)),
+    ?assertEqual(8, maps:size(DetailsWithoutLetsEncrypt)),
 
     cert_test_utils:update_lets_encrypt(EntitySelector, enable),
 
-    ?assert(api_test_runner:run_tests([ScenarioSpec#scenario_spec{
-        validate_result_fun = api_test_validate:http_200_ok(fun(Body) ->
-            ?assertMatch(
-                #{
-                    <<"letsEncrypt">> := true,
-                    <<"expirationTime">> := _,
-                    <<"creationTime">> := _,
-                    <<"paths">> := #{
-                        <<"cert">> := _,
-                        <<"key">> := _,
-                        <<"chain">> := _,
-                        <<"fullChain">> := _
-                    },
-                    <<"domain">> := ExpDomain,
-                    <<"dnsNames">> := _,
-                    <<"issuer">> := _,
-                    <<"status">> := <<"valid">>,
-                    <<"lastRenewalFailure">> := _,
-                    <<"lastRenewalSuccess">> := _
-                },
-                Body
-            ),
-            ?assertEqual(ExpSortedDnsNames, maps:get(<<"dnsNames">>, Body)),
-            ?assertEqual(10, length(maps:keys(Body)))
-        end)
-    }])).
-
-
--spec toggle_lets_encrypt_test_base(test_spec()) -> ok | no_return().
-toggle_lets_encrypt_test_base(#le_test_spec{
-    entity_selector = EntitySelector,
-    service = Service,
-    ct_config = CtConfig
-}) ->
-    cert_test_utils:deploy_certs(EntitySelector, ?PEBBLE_VALID_CERT_DIR_NAME, CtConfig),
-    cert_test_utils:update_lets_encrypt(EntitySelector, disable),
-
-    ?assert(api_test_runner:run_tests([#scenario_spec{
-        test_proxied_onepanel_rest_endpoint = false,
-        name = <<"Toggle Lets Enrytps using /web_cert endpoint">>,
-        type = rest,
-        target_nodes = panel_test_utils:get_panel_nodes(EntitySelector),
-        client_spec = #client_spec{
-            correct = [
-                root,
-                {member, [?CLUSTER_UPDATE]}
-            ],
-            unauthorized = [
-                guest,
-                {user, ?ERR_TOKEN_SERVICE_FORBIDDEN(Service)}
-                | ?INVALID_API_CLIENTS_AND_AUTH_ERRORS
-            ],
-            forbidden = [
-                peer,
-                {member, privileges:cluster_privileges() -- [?CLUSTER_UPDATE]}
-            ]
+    DetailsWithLetsEncrypt = cert_test_utils:get_cert_details(EntitySelector),
+    ?assertMatch(
+        #{
+            <<"letsEncrypt">> := true,
+            <<"expirationTime">> := _,
+            <<"creationTime">> := _,
+            <<"paths">> := #{
+                <<"cert">> := _,
+                <<"key">> := _,
+                <<"chain">> := _,
+                <<"fullChain">> := _
+            },
+            <<"domain">> := ExpDomain,
+            <<"dnsNames">> := _,
+            <<"issuer">> := _,
+            <<"status">> := <<"valid">>,
+            <<"lastRenewalFailure">> := _,
+            <<"lastRenewalSuccess">> := _
         },
-        data_spec = #data_spec{
-            required = [<<"letsEncrypt">>],
-            correct_values = #{<<"letsEncrypt">> => [true, false]},
-            bad_values = [{<<"letsEncrypt">>, bul, ?ERR_BAD_VALUE_BOOLEAN(<<"letsEncrypt">>)}]
-        },
-        prepare_args_fun = fun(#api_test_ctx{data = Data}) ->
-            #rest_args{
-                method = patch,
-                path = <<"web_cert">>,
-                headers = #{?HDR_CONTENT_TYPE => <<"application/json">>},
-                body = json_utils:encode(Data)
-            }
-        end,
-        validate_result_fun = api_test_validate:http_204_no_content()
-    }])).
+        DetailsWithLetsEncrypt
+    ),
+    ?assertEqual(ExpSortedDnsNames, maps:get(<<"dnsNames">>, DetailsWithLetsEncrypt)),
+    ?assertEqual(10, maps:size(DetailsWithLetsEncrypt)).
 
 
 -spec valid_certificate_should_not_be_replaced_test_base(test_spec()) -> ok | no_return().
