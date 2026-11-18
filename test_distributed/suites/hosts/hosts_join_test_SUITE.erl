@@ -9,8 +9,8 @@
 %%% Tests of a node that joins the cluster of another panel and is removed
 %%% from it, on two nodes with no services deployed. The cases depend on
 %%% their order, and leave the nodes as they found them. The scenario also
-%%% serves the tests of the panel, of its Oneprovider and of its cluster
-%%% before a deployment.
+%%% serves the tests of the panel, of its Oneprovider, of its cluster and of
+%%% what it tells about a Onezone before a deployment.
 %%% @end
 %%%-------------------------------------------------------------------
 -module(hosts_join_test_SUITE).
@@ -41,7 +41,10 @@
 
     cluster_is_not_described_before_the_registration/1,
     members_are_not_counted_before_the_registration/1,
-    user_is_not_invited_before_the_registration/1
+    user_is_not_invited_before_the_registration/1,
+
+    onezone_is_not_described_without_a_token/1,
+    onezone_of_the_registration_token_is_described/1
 ]).
 
 all() -> [
@@ -50,7 +53,8 @@ all() -> [
     host_without_services_is_removed,
     {group, panel_before_deployment},
     {group, provider_before_deployment},
-    {group, cluster_before_deployment}
+    {group, cluster_before_deployment},
+    {group, zone_before_deployment}
 ].
 
 groups() -> [
@@ -70,6 +74,10 @@ groups() -> [
         cluster_is_not_described_before_the_registration,
         members_are_not_counted_before_the_registration,
         user_is_not_invited_before_the_registration
+    ]},
+    {zone_before_deployment, [parallel], [
+        onezone_is_not_described_without_a_token,
+        onezone_of_the_registration_token_is_described
     ]}
 ].
 
@@ -114,9 +122,10 @@ host_without_services_is_removed(Config) ->
 
 
 %%%===================================================================
-%%% Tests of the panel, of its Oneprovider and of its cluster before a
-%%% deployment (their code: panel_before_deployment_test_base,
-%%% provider_before_deployment_test_base, cluster_before_deployment_test_base)
+%%% Tests of the panel, of its Oneprovider, of its cluster and of what it
+%%% tells about a Onezone before a deployment (their code:
+%%% panel_before_deployment_test_base, provider_before_deployment_test_base,
+%%% cluster_before_deployment_test_base, zone_before_deployment_test_base)
 %%%===================================================================
 
 
@@ -128,6 +137,9 @@ host_without_services_is_removed(Config) ->
 ).
 -define(RUN_CLUSTER_TEST(Config),
     cluster_before_deployment_test_base:?FUNCTION_NAME(element(1, panel_nodes(Config)))
+).
+-define(RUN_ZONE_TEST(Config),
+    zone_before_deployment_test_base:?FUNCTION_NAME(element(1, panel_nodes(Config)))
 ).
 
 
@@ -173,6 +185,14 @@ members_are_not_counted_before_the_registration(Config) ->
 
 user_is_not_invited_before_the_registration(Config) ->
     ?RUN_CLUSTER_TEST(Config).
+
+
+onezone_is_not_described_without_a_token(Config) ->
+    ?RUN_ZONE_TEST(Config).
+
+
+onezone_of_the_registration_token_is_described(Config) ->
+    ?RUN_ZONE_TEST(Config).
 
 
 %%%===================================================================
