@@ -7,7 +7,7 @@
 %%%--------------------------------------------------------------------
 %%% @doc
 %%% Utilities of the suites for the cluster under test, the one a selector
-%%% names: the nodes of its panels and workers, and their hosts.
+%%% names: the nodes of its panels and workers, their hosts, and its members.
 %%% @end
 %%%--------------------------------------------------------------------
 -module(panel_test_utils).
@@ -25,7 +25,9 @@
     get_panel_nodes/1,
     get_worker_nodes/1,
     to_hostnames/1,
-    hostnames/1
+    hostnames/1,
+    create_cluster_member/2,
+    add_cluster_member/4
 ]).
 
 
@@ -60,3 +62,36 @@ to_hostnames(Nodes) ->
 -spec hostnames(oct_background:entity_selector()) -> [binary()].
 hostnames(Selector) ->
     lists:sort(to_hostnames(get_worker_nodes(Selector))).
+
+
+%%--------------------------------------------------------------------
+%% @doc
+%% Creates a user of Onezone, makes it a member, with the privileges, of
+%% each cluster that a selector names, and returns its credentials.
+%% @end
+%%--------------------------------------------------------------------
+-spec create_cluster_member(
+    [oct_background:entity_selector()], [privileges:cluster_privilege()]
+) ->
+    panel_test_rest:request_auth().
+create_cluster_member(Selectors, Privileges) ->
+    add_cluster_member(ozw_test_rpc:create_user(), Selectors, Privileges, []).
+
+
+%%--------------------------------------------------------------------
+%% @doc
+%% As create_cluster_member/2, for a given user, with a token that carries
+%% the caveats.
+%% @end
+%%--------------------------------------------------------------------
+-spec add_cluster_member(
+    od_user:id(), [oct_background:entity_selector()], [privileges:cluster_privilege()],
+    [caveats:caveat()]
+) ->
+    panel_test_rest:request_auth().
+add_cluster_member(UserId, Selectors, Privileges, Caveats) ->
+    lists:foreach(fun(Selector) ->
+        ClusterId = panel_test_rpc:get_cluster_id(Selector),
+        ozw_test_rpc:add_user_to_cluster(ClusterId, UserId, Privileges)
+    end, Selectors),
+    {token, tokens_test_utils:create_access_token(UserId, Caveats)}.

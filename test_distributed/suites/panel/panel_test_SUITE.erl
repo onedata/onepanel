@@ -99,20 +99,20 @@ configuration_is_returned_to_anyone(Config) ->
 
     ?assertEqual(
         {?HTTP_200_OK, Expected},
-        code_and_body(panel_test_rest:get(Selector, <<"/configuration">>, #{}))
+        panel_test_rest:code_and_body(panel_test_rest:get(Selector, <<"/configuration">>, #{}))
     ).
 
 
 cookie_of_the_cluster_is_returned(Config) ->
     Cookie = atom_to_binary(panel_test_rpc:call(selector(Config), erlang, get_cookie, [])),
 
-    ?assertEqual({?HTTP_200_OK, Cookie}, code_and_body(get(Config, <<"/cookie">>))).
+    ?assertEqual({?HTTP_200_OK, Cookie}, panel_test_rest:code_and_body(get(Config, <<"/cookie">>))).
 
 
 panel_is_healthy(Config) ->
     ?assertEqual(
         {?HTTP_200_OK, #{<<"status">> => <<"healthy">>}},
-        code_and_body(panel_test_rest:get(selector(Config), <<"/health">>, #{}))
+        panel_test_rest:code_and_body(panel_test_rest:get(selector(Config), <<"/health">>, #{}))
     ).
 
 
@@ -389,7 +389,7 @@ set_passphrase(Config, Auth, Body) ->
 
 %% @private
 passphrase_status(Config) ->
-    code_and_body(panel_test_rest:get(selector(Config), ?PASSPHRASE_PATH, #{})).
+    panel_test_rest:code_and_body(panel_test_rest:get(selector(Config), ?PASSPHRASE_PATH, #{})).
 
 
 %% @private
@@ -460,11 +460,6 @@ selector(Config) ->
 %% @private
 cluster_type(Config) ->
     maps:get(cluster_type, ?config(cluster, Config)).
-
-
-%% @private
-code_and_body({ok, Code, _Headers, Body}) ->
-    {Code, Body}.
 
 
 %% @private

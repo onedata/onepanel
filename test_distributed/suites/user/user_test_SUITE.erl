@@ -79,7 +79,7 @@ all() -> [
 current_user_is_described(_Config) ->
     Privileges = [?CLUSTER_UPDATE, ?CLUSTER_VIEW],
     UserId = ozw_test_rpc:create_user(#{<<"fullName">> => <<"Full Name">>}),
-    Member = member_of_the_clusters(UserId, ?PANELS, Privileges),
+    Member = panel_test_utils:add_cluster_member(UserId, ?PANELS, Privileges, []),
 
     lists:foreach(fun(Panel) ->
         {ok, Code, _, Body} = get(Panel, ?CURRENT_USER_PATH, Member),
@@ -101,17 +101,18 @@ current_user_is_not_described_to_root(_Config) ->
 
 
 clusters_of_the_current_user_are_listed(_Config) ->
-    Member = member_of_the_clusters(ozw_test_rpc:create_user(), ?PANELS, []),
-    ClusterIds = lists:sort([cluster_id(Panel) || Panel <- ?PANELS]),
+    Member = panel_test_utils:create_cluster_member(?PANELS, []),
+    ClusterIds = lists:sort([panel_test_rpc:get_cluster_id(Panel) || Panel <- ?PANELS]),
 
     lists:foreach(fun(Panel) ->
         Response = get(Panel, ?CLUSTERS_PATH, Member),
         ?assertEqual({Panel, ?HTTP_200_OK, ClusterIds}, {Panel, code(Response), ids(Response)})
     end, ?PANELS),
 
-    MemberOfOne = member_of_the_clusters(ozw_test_rpc:create_user(), [?PROVIDER_SELECTOR], []),
+    MemberOfOne = panel_test_utils:create_cluster_member([?PROVIDER_SELECTOR], []),
     ?assertEqual(
-        [cluster_id(?PROVIDER_SELECTOR)], ids(get(?PROVIDER_SELECTOR, ?CLUSTERS_PATH, MemberOfOne))
+        [panel_test_rpc:get_cluster_id(?PROVIDER_SELECTOR)],
+        ids(get(?PROVIDER_SELECTOR, ?CLUSTERS_PATH, MemberOfOne))
     ).
 
 
@@ -132,7 +133,7 @@ users_of_onezone_are_listed(_Config) ->
         ?assertEqual(
             {?HTTP_200_OK, lists:sort(ozw_test_rpc:list_users())}, {code(Response), ids(Response)}
         )
-    end, [root, member_of_the_clusters(ozw_test_rpc:create_user(), [zone], [])]).
+    end, [root, panel_test_utils:create_cluster_member([zone], [])]).
 
 
 user_is_created(_Config) ->
@@ -220,7 +221,7 @@ user_is_described(_Config) ->
             }},
             {Code, Body}
         )
-    end, [root, member_of_the_clusters(ozw_test_rpc:create_user(), [zone], [])]).
+    end, [root, panel_test_utils:create_cluster_member([zone], [])]).
 
 
 unknown_user_is_not_found(_Config) ->
@@ -336,12 +337,6 @@ created_user(Response) ->
 
 
 %% @private
-cluster_id(Panel) ->
-    [PanelNode | _] = panel_test_utils:get_panel_nodes(Panel),
-    panel_test_rpc:get_cluster_id(PanelNode).
-
-
-%% @private
 new_username() ->
     <<"user", (str_utils:rand_hex(6))/binary>>.
 
@@ -359,14 +354,4 @@ groups_with_the_user(UserId, GroupIds) ->
 %% @private
 %% The credentials of a new member of the Onezone's cluster who may change it.
 updater() ->
-    member_of_the_clusters(ozw_test_rpc:create_user(), [zone], [?CLUSTER_UPDATE]).
-
-
-%% @private
-%% The credentials of a user of Onezone made a member, with the given
-%% privileges, of the cluster of each of the panels.
-member_of_the_clusters(UserId, Panels, Privileges) ->
-    lists:foreach(fun(Panel) ->
-        ozw_test_rpc:add_user_to_cluster(cluster_id(Panel), UserId, Privileges)
-    end, Panels),
-    {token, tokens_test_utils:create_access_token(UserId)}.
+    panel_test_utils:create_cluster_member([zone], [?CLUSTER_UPDATE]).

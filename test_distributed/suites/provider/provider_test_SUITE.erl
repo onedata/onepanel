@@ -92,7 +92,7 @@ all() -> [
 provider_details_are_returned(_Config) ->
     ?assertEqual(
         {?HTTP_200_OK, details_of_the_deployment()},
-        code_and_body(get(?PROVIDER_SELECTOR, ?DETAILS_PATH))
+        panel_test_rest:code_and_body(get(?PROVIDER_SELECTOR, ?DETAILS_PATH))
     ).
 
 
@@ -167,12 +167,12 @@ cluster_configuration_is_returned(_Config) ->
                 <<"configured">> => true
             }
         }},
-        code_and_body(get(?PROVIDER_SELECTOR, ?CONFIGURATION_PATH))
+        panel_test_rest:code_and_body(get(?PROVIDER_SELECTOR, ?CONFIGURATION_PATH))
     ).
 
 
 deployed_cluster_is_not_deployed_again(_Config) ->
-    Configuration = code_and_body(get(?PROVIDER_SELECTOR, ?CONFIGURATION_PATH)),
+    Configuration = panel_test_rest:code_and_body(get(?PROVIDER_SELECTOR, ?CONFIGURATION_PATH)),
 
     panel_test_rest:assert_refused(
         ?ERROR_ALREADY_EXISTS,
@@ -185,7 +185,9 @@ deployed_cluster_is_not_deployed_again(_Config) ->
             }
         })
     ),
-    ?assertEqual(Configuration, code_and_body(get(?PROVIDER_SELECTOR, ?CONFIGURATION_PATH))).
+    ?assertEqual(
+        Configuration, panel_test_rest:code_and_body(get(?PROVIDER_SELECTOR, ?CONFIGURATION_PATH))
+    ).
 
 
 transfers_mock_is_switched(_Config) ->
@@ -207,7 +209,7 @@ transfers_mock_is_switched(_Config) ->
 %% member, the panel of the Onezone asks its own worker.
 provider_is_described_to_a_member_of_its_cluster(_Config) ->
     ProviderId = oct_background:get_provider_id(?PROVIDER_SELECTOR),
-    Member = member_of_the_clusters(?PANELS),
+    Member = panel_test_utils:create_cluster_member(?PANELS, []),
     Expected = #{
         <<"id">> => ProviderId,
         <<"cluster">> => ProviderId,
@@ -221,14 +223,16 @@ provider_is_described_to_a_member_of_its_cluster(_Config) ->
     lists:foreach(fun(Panel) ->
         ?assertEqual(
             {Panel, {?HTTP_200_OK, Expected}},
-            {Panel, code_and_body(describe(Panel, ProviderId, Member))}
+            {Panel, panel_test_rest:code_and_body(describe(Panel, ProviderId, Member))}
         )
     end, ?PANELS).
 
 
 another_provider_is_described_to_a_member_of_both_clusters(_Config) ->
     OtherProviderId = oct_background:get_provider_id(?OTHER_PROVIDER_SELECTOR),
-    Member = member_of_the_clusters([?PROVIDER_SELECTOR, ?OTHER_PROVIDER_SELECTOR]),
+    Member = panel_test_utils:create_cluster_member(
+        [?PROVIDER_SELECTOR, ?OTHER_PROVIDER_SELECTOR], []
+    ),
 
     ?assertEqual(
         {?HTTP_200_OK, #{
@@ -240,7 +244,7 @@ another_provider_is_described_to_a_member_of_both_clusters(_Config) ->
             <<"geoLongitude">> => ?PROVIDER_PARIS_GEO_LONGITUDE,
             <<"online">> => true
         }},
-        code_and_body(describe(?PROVIDER_SELECTOR, OtherProviderId, Member))
+        panel_test_rest:code_and_body(describe(?PROVIDER_SELECTOR, OtherProviderId, Member))
     ).
 
 
@@ -255,7 +259,7 @@ provider_is_not_described_to_root(_Config) ->
 
 
 unknown_provider_is_not_found(_Config) ->
-    Member = member_of_the_clusters(?PANELS),
+    Member = panel_test_utils:create_cluster_member(?PANELS, []),
 
     lists:foreach(fun(Panel) ->
         panel_test_rest:assert_refused(
@@ -340,11 +344,6 @@ is_transfers_mock_enabled() ->
 
 
 %% @private
-code_and_body({ok, Code, _Headers, Body}) ->
-    {Code, Body}.
-
-
-%% @private
 %% The details that the chart of the deployment gives the provider.
 details_of_the_deployment() ->
     #{
@@ -357,16 +356,3 @@ details_of_the_deployment() ->
         <<"adminEmail">> => ?ADMIN_EMAIL,
         <<"subdomainDelegation">> => false
     }.
-
-
-%% @private
-%% The credentials of a new user of Onezone who is a member, with no
-%% privileges, of the cluster of each of the panels.
-member_of_the_clusters(Panels) ->
-    UserId = ozw_test_rpc:create_user(),
-    lists:foreach(fun(Panel) ->
-        [PanelNode | _] = panel_test_utils:get_panel_nodes(Panel),
-        ClusterId = panel_test_rpc:get_cluster_id(PanelNode),
-        ozw_test_rpc:add_user_to_cluster(ClusterId, UserId, [])
-    end, Panels),
-    {token, tokens_test_utils:create_access_token(UserId)}.

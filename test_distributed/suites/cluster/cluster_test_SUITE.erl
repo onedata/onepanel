@@ -66,18 +66,18 @@ cluster_details_are_returned(_Config) ->
                 {Panel, {?HTTP_200_OK, Expected}},
                 {Panel, code_and_tested_details(get(Panel, ?CLUSTER_PATH, Auth))}
             )
-        end, [root, member_of_the_clusters([Panel], [])])
+        end, [root, panel_test_utils:create_cluster_member([Panel], [])])
     end, ?PANELS).
 
 
 cluster_asked_by_id_is_described_to_its_member(_Config) ->
-    Member = member_of_the_clusters(?PANELS, []),
+    Member = panel_test_utils:create_cluster_member(?PANELS, []),
 
     lists:foreach(fun({Panel, Asked}) ->
         ?assertEqual(
             {Panel, Asked, {?HTTP_200_OK, details_of_the_cluster(Asked)}},
             {Panel, Asked, code_and_tested_details(
-                get(Panel, ?CLUSTER_BY_ID_PATH(cluster_id(Asked)), Member)
+                get(Panel, ?CLUSTER_BY_ID_PATH(panel_test_rpc:get_cluster_id(Asked)), Member)
             )}
         )
     end, [{Panel, Asked} || Panel <- ?PANELS, Asked <- ?PANELS]).
@@ -86,13 +86,14 @@ cluster_asked_by_id_is_described_to_its_member(_Config) ->
 cluster_asked_by_id_is_not_described_to_root(_Config) ->
     lists:foreach(fun({Panel, Asked}) ->
         panel_test_rest:assert_refused(
-            ?ERROR_NOT_FOUND, get(Panel, ?CLUSTER_BY_ID_PATH(cluster_id(Asked)), root)
+            ?ERROR_NOT_FOUND,
+            get(Panel, ?CLUSTER_BY_ID_PATH(panel_test_rpc:get_cluster_id(Asked)), root)
         )
     end, [{Panel, Asked} || Panel <- ?PANELS, Asked <- ?PANELS]).
 
 
 unknown_cluster_is_not_found(_Config) ->
-    Member = member_of_the_clusters(?PANELS, []),
+    Member = panel_test_utils:create_cluster_member(?PANELS, []),
 
     lists:foreach(fun(Panel) ->
         panel_test_rest:assert_refused(
@@ -101,19 +102,22 @@ unknown_cluster_is_not_found(_Config) ->
     end, ?PANELS).
 
 
-%% The cluster gets a group with a user and, in that group, a subgroup with
-%% a user, so that each of the four numbers of the summary is another one.
+%% The cluster gets two direct users, a group with a user and, in that group,
+%% a subgroup with a user. With the member that the deployment gives it, each
+%% of the four numbers of the summary is another one, also when the case runs
+%% alone.
 members_summary_is_returned(_Config) ->
     lists:foreach(fun(Panel) ->
-        Viewer = member_of_the_clusters([Panel], [?CLUSTER_VIEW]),
-        add_group_with_a_subgroup(cluster_id(Panel)),
+        Viewer = panel_test_utils:create_cluster_member([Panel], [?CLUSTER_VIEW]),
+        panel_test_utils:create_cluster_member([Panel], []),
+        add_group_with_a_subgroup(panel_test_rpc:get_cluster_id(Panel)),
         Expected = members_summary_in_onezone(Panel),
         ?assertEqual(4, length(lists:usort(maps:values(Expected)))),
 
         lists:foreach(fun(Auth) ->
             ?assertEqual(
                 {Panel, {?HTTP_200_OK, Expected}},
-                {Panel, code_and_body(get(Panel, ?MEMBERS_SUMMARY_PATH, Auth))}
+                {Panel, panel_test_rest:code_and_body(get(Panel, ?MEMBERS_SUMMARY_PATH, Auth))}
             )
         end, [root, Viewer])
     end, ?PANELS).
@@ -121,7 +125,7 @@ members_summary_is_returned(_Config) ->
 
 invite_token_lets_one_user_join_the_cluster(_Config) ->
     lists:foreach(fun(Panel) ->
-        ClusterId = cluster_id(Panel),
+        ClusterId = panel_test_rpc:get_cluster_id(Panel),
 
         lists:foreach(fun(Auth) ->
             {ok, _, _, Body} = ?assertMatch(
@@ -137,7 +141,7 @@ invite_token_lets_one_user_join_the_cluster(_Config) ->
             Another = ozw_test_rpc:create_user(),
             ?assertEqual(?ERR_INVITE_TOKEN_USAGE_LIMIT_REACHED, join_cluster(Another, Token)),
             ?assertNot(lists:member(Another, users_of_the_cluster(ClusterId)))
-        end, [root, member_of_the_clusters([Panel], privileges:cluster_admin())])
+        end, [root, panel_test_utils:create_cluster_member([Panel], privileges:cluster_admin())])
     end, ?PANELS).
 
 
@@ -167,11 +171,6 @@ get(Panel, Path, Auth) ->
 
 
 %% @private
-code_and_body({ok, Code, _Headers, Body}) ->
-    {Code, Body}.
-
-
-%% @private
 code_and_tested_details({ok, Code, _Headers, Body}) ->
     %% TODO VFS-13055 add creationTime and creator to zone cluster info and test it
     {Code, maps:without([<<"creationTime">>, <<"creator">>], Body)}.
@@ -183,17 +182,11 @@ code_and_tested_details({ok, Code, _Headers, Body}) ->
 
 
 %% @private
-cluster_id(Panel) ->
-    [PanelNode | _] = panel_test_utils:get_panel_nodes(Panel),
-    panel_test_rpc:get_cluster_id(PanelNode).
-
-
-%% @private
 %% The details of the cluster of a panel, read from the nodes of its services.
 details_of_the_cluster(Panel) ->
     [PanelNode | _] = panel_test_utils:get_panel_nodes(Panel),
     [WorkerNode | _] = panel_test_utils:get_worker_nodes(Panel),
-    ClusterId = cluster_id(Panel),
+    ClusterId = panel_test_rpc:get_cluster_id(Panel),
 
     #{
         <<"id">> => ClusterId,
@@ -231,7 +224,7 @@ version_of_the_service(Node, GuiPackagePath) ->
 %% @private
 %% The summary that the lists of members of the cluster in Onezone give.
 members_summary_in_onezone(Panel) ->
-    ClusterId = cluster_id(Panel),
+    ClusterId = panel_test_rpc:get_cluster_id(Panel),
     ozw_test_rpc:call(entity_graph, ensure_up_to_date, []),
 
     maps:map(fun(_Key, Function) ->
@@ -270,14 +263,3 @@ users_of_the_cluster(ClusterId) ->
 %% @private
 join_cluster(UserId, Token) ->
     ozw_test_rpc:call(user_logic, join_cluster, [aai:user_auth(UserId), UserId, Token]).
-
-
-%% @private
-%% The credentials of a new user of Onezone who is a member, with the given
-%% privileges, of the cluster of each of the panels.
-member_of_the_clusters(Panels, Privileges) ->
-    UserId = ozw_test_rpc:create_user(),
-    lists:foreach(fun(Panel) ->
-        ozw_test_rpc:add_user_to_cluster(cluster_id(Panel), UserId, Privileges)
-    end, Panels),
-    {token, tokens_test_utils:create_access_token(UserId)}.

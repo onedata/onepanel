@@ -86,13 +86,14 @@ cluster_configuration_is_returned(_Config) ->
 
     lists:foreach(fun(Auth) ->
         ?assertEqual(
-            {?HTTP_200_OK, Expected}, code_and_body(get(zone, ?CONFIGURATION_PATH, Auth))
+            {?HTTP_200_OK, Expected},
+            panel_test_rest:code_and_body(get(zone, ?CONFIGURATION_PATH, Auth))
         )
-    end, [root, member_of_the_clusters([zone], [])]).
+    end, [root, panel_test_utils:create_cluster_member([zone], [])]).
 
 
 deployed_cluster_is_not_deployed_again(_Config) ->
-    Configuration = code_and_body(get(zone, ?CONFIGURATION_PATH, root)),
+    Configuration = panel_test_rest:code_and_body(get(zone, ?CONFIGURATION_PATH, root)),
 
     panel_test_rest:assert_refused(
         ?ERROR_ALREADY_EXISTS,
@@ -108,15 +109,18 @@ deployed_cluster_is_not_deployed_again(_Config) ->
             }
         }})
     ),
-    ?assertEqual(Configuration, code_and_body(get(zone, ?CONFIGURATION_PATH, root))).
+    ?assertEqual(
+        Configuration, panel_test_rest:code_and_body(get(zone, ?CONFIGURATION_PATH, root))
+    ).
 
 
 policies_are_returned(_Config) ->
     lists:foreach(fun(Auth) ->
         ?assertEqual(
-            {?HTTP_200_OK, policies_in_onezone()}, code_and_body(get(zone, ?POLICIES_PATH, Auth))
+            {?HTTP_200_OK, policies_in_onezone()},
+            panel_test_rest:code_and_body(get(zone, ?POLICIES_PATH, Auth))
         )
-    end, [root, member_of_the_clusters([zone], [])]).
+    end, [root, panel_test_utils:create_cluster_member([zone], [])]).
 
 
 %% One policy is changed alone, which leaves the others; then all four are.
@@ -140,7 +144,10 @@ policies_are_changed(_Config) ->
 
         ?assertMatch({ok, ?HTTP_204_NO_CONTENT, _, _}, set_policies(updater(), Changed)),
         ?assertEqual(Changed, policies_in_onezone()),
-        ?assertEqual({?HTTP_200_OK, Changed}, code_and_body(get(zone, ?POLICIES_PATH, root)))
+        ?assertEqual(
+            {?HTTP_200_OK, Changed},
+            panel_test_rest:code_and_body(get(zone, ?POLICIES_PATH, root))
+        )
     after
         set_policies(root, Policies)
     end,
@@ -150,10 +157,10 @@ policies_are_changed(_Config) ->
 gui_messages_are_returned(_Config) ->
     lists:foreach(fun(Auth) ->
         lists:foreach(fun(Id) ->
-            {Code, Body} = code_and_body(get(zone, ?GUI_MESSAGE_PATH(Id), Auth)),
+            {Code, Body} = panel_test_rest:code_and_body(get(zone, ?GUI_MESSAGE_PATH(Id), Auth)),
             ?assertEqual({Id, ?HTTP_200_OK, gui_message_in_onezone(Id)}, {Id, Code, Body})
         end, ?GUI_MESSAGES)
-    end, [root, member_of_the_clusters([zone], [])]).
+    end, [root, panel_test_utils:create_cluster_member([zone], [])]).
 
 
 %% The body of a message is changed alone, which leaves it enabled or not as
@@ -177,7 +184,7 @@ gui_message_is_changed(_Config) ->
         ?assertEqual(Changed, gui_message_in_onezone(?CHANGED_GUI_MESSAGE)),
         ?assertEqual(
             {?HTTP_200_OK, Changed},
-            code_and_body(get(zone, ?GUI_MESSAGE_PATH(?CHANGED_GUI_MESSAGE), root))
+            panel_test_rest:code_and_body(get(zone, ?GUI_MESSAGE_PATH(?CHANGED_GUI_MESSAGE), root))
         )
     after
         set_gui_message(root, Message)
@@ -210,9 +217,9 @@ onezone_of_the_provider_is_described(_Config) ->
     lists:foreach(fun(Auth) ->
         ?assertEqual(
             {?HTTP_200_OK, Expected},
-            code_and_body(get(?PROVIDER_SELECTOR, ?ONEZONE_INFO_PATH, Auth))
+            panel_test_rest:code_and_body(get(?PROVIDER_SELECTOR, ?ONEZONE_INFO_PATH, Auth))
         )
-    end, [root, member_of_the_clusters([?PROVIDER_SELECTOR], [])]).
+    end, [root, panel_test_utils:create_cluster_member([?PROVIDER_SELECTOR], [])]).
 
 
 %%%===================================================================
@@ -252,11 +259,6 @@ set_gui_message(Auth, Message) ->
     }).
 
 
-%% @private
-code_and_body({ok, Code, _Headers, Body}) ->
-    {Code, Body}.
-
-
 %%%===================================================================
 %%% The Onezone as its worker has it
 %%%===================================================================
@@ -291,18 +293,4 @@ gui_message_in_onezone(Id) ->
 %% @private
 %% The credentials of a new member of the Onezone's cluster who may change it.
 updater() ->
-    member_of_the_clusters([zone], [?CLUSTER_UPDATE]).
-
-
-%% @private
-%% The credentials of a new user of Onezone who is a member, with the given
-%% privileges, of the cluster of each of the panels.
-member_of_the_clusters(Panels, Privileges) ->
-    UserId = ozw_test_rpc:create_user(),
-    lists:foreach(fun(Panel) ->
-        [PanelNode | _] = panel_test_utils:get_panel_nodes(Panel),
-        ozw_test_rpc:add_user_to_cluster(
-            panel_test_rpc:get_cluster_id(PanelNode), UserId, Privileges
-        )
-    end, Panels),
-    {token, tokens_test_utils:create_access_token(UserId)}.
+    panel_test_utils:create_cluster_member([zone], [?CLUSTER_UPDATE]).

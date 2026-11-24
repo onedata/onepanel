@@ -33,7 +33,8 @@
 
     request/2,
 
-    assert_refused/2
+    assert_refused/2,
+    code_and_body/1
 ]).
 
 -type request_auth() ::
@@ -158,6 +159,11 @@ assert_refused(ExpError, {ok, Code, _Headers, Body}) ->
     ok.
 
 
+-spec code_and_body(response()) -> {http_client:code(), binary() | json_utils:json_term()}.
+code_and_body({ok, Code, _Headers, Body}) ->
+    {Code, Body}.
+
+
 %%%===================================================================
 %%% Internal functions
 %%%===================================================================
@@ -247,7 +253,7 @@ add_auth_header(Headers, {token, AuthToken}) ->
 
 
 %% @private
--spec build_body(request_args()) -> http_client:headers().
+-spec build_body(request_args()) -> http_client:request_body().
 build_body(RequestArgs) ->
     case maps:get(json, RequestArgs, undefined) of
         undefined ->

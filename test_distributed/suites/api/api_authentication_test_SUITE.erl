@@ -102,7 +102,7 @@ forged_token_of_a_gui_session_is_refused(_Config) ->
         Forged = str_utils:join_binary(
             [Prefix, SessionId, <<"forged">>], <<?ONEPANEL_TOKEN_SEPARATOR>>
         ),
-        assert_refused(
+        panel_test_rest:assert_refused(
             ?ERR_UNAUTHORIZED(?ERR_TOKEN_INVALID),
             panel_test_rest:get(panel_node(Panel), ?MEMBER_ENDPOINT, #{auth => {token, Forged}})
         )
@@ -112,7 +112,7 @@ forged_token_of_a_gui_session_is_refused(_Config) ->
 wrong_basic_credentials_are_refused(_Config) ->
     foreach_panel(fun(Panel) ->
         lists:foreach(fun(Auth) ->
-            assert_refused(
+            panel_test_rest:assert_refused(
                 ?ERR_UNAUTHORIZED(?ERR_BAD_BASIC_CREDENTIALS),
                 panel_test_rest:get(Panel, ?MEMBER_ENDPOINT, #{auth => Auth})
             )
@@ -125,27 +125,27 @@ wrong_basic_credentials_are_refused(_Config) ->
 
 cluster_member_authenticates_with_an_onezone_token(_Config) ->
     foreach_panel(fun(Panel) ->
-        Token = create_cluster_member(Panel, []),
+        Member = panel_test_utils:create_cluster_member([Panel], []),
         ?assertMatch(
             {ok, ?HTTP_200_OK, _, _},
-            panel_test_rest:get(Panel, ?MEMBER_ENDPOINT, #{auth => {token, Token}})
+            panel_test_rest:get(Panel, ?MEMBER_ENDPOINT, #{auth => Member})
         )
     end).
 
 
 privileges_of_a_cluster_member_are_honoured(_Config) ->
     foreach_panel(fun(Panel) ->
-        Privileged = create_cluster_member(Panel, [?CLUSTER_UPDATE]),
+        Privileged = panel_test_utils:create_cluster_member([Panel], [?CLUSTER_UPDATE]),
         ?assertMatch(
             {ok, ?HTTP_200_OK, _, #{<<"inviteToken">> := _}},
-            panel_test_rest:post(Panel, ?INVITE_TOKENS_ENDPOINT, #{auth => {token, Privileged}})
+            panel_test_rest:post(Panel, ?INVITE_TOKENS_ENDPOINT, #{auth => Privileged})
         ),
 
         OtherPrivileges = privileges:cluster_admin() -- [?CLUSTER_UPDATE],
-        Unprivileged = create_cluster_member(Panel, OtherPrivileges),
-        assert_refused(
+        Unprivileged = panel_test_utils:create_cluster_member([Panel], OtherPrivileges),
+        panel_test_rest:assert_refused(
             ?ERR_FORBIDDEN,
-            panel_test_rest:post(Panel, ?INVITE_TOKENS_ENDPOINT, #{auth => {token, Unprivileged}})
+            panel_test_rest:post(Panel, ?INVITE_TOKENS_ENDPOINT, #{auth => Unprivileged})
         )
     end).
 
@@ -160,14 +160,16 @@ api_caveat_of_a_token_limits_what_it_authorizes(_Config) ->
             {service_type_of(Panel), get, ?GRI_PATTERN(onp_panel, <<"*">>, <<"cookie">>)},
             {?OZ_WORKER, get, ?GRI_PATTERN(od_user, <<"*">>, <<"*">>, '*')}
         ]},
-        Token = create_cluster_member(Panel, [], [Caveat]),
+        Member = panel_test_utils:add_cluster_member(
+            ozw_test_rpc:create_user(), [Panel], [], [Caveat]
+        ),
         ?assertMatch(
             {ok, ?HTTP_200_OK, _, _},
-            panel_test_rest:get(Panel, ?PEER_ENDPOINT, #{auth => {token, Token}})
+            panel_test_rest:get(Panel, ?PEER_ENDPOINT, #{auth => Member})
         ),
-        assert_refused(
+        panel_test_rest:assert_refused(
             ?ERR_UNAUTHORIZED(?ERR_TOKEN_CAVEAT_UNVERIFIED(Caveat)),
-            panel_test_rest:get(Panel, ?MEMBER_ENDPOINT, #{auth => {token, Token}})
+            panel_test_rest:get(Panel, ?MEMBER_ENDPOINT, #{auth => Member})
         )
     end).
 
@@ -175,7 +177,7 @@ api_caveat_of_a_token_limits_what_it_authorizes(_Config) ->
 user_outside_the_cluster_is_refused(_Config) ->
     foreach_panel(fun(Panel) ->
         Token = tokens_test_utils:create_access_token(ozw_test_rpc:create_user()),
-        assert_refused(
+        panel_test_rest:assert_refused(
             ?ERR_UNAUTHORIZED(?ERR_TOKEN_SERVICE_FORBIDDEN(service_of(Panel))),
             panel_test_rest:get(Panel, ?MEMBER_ENDPOINT, #{auth => {token, Token}})
         )
@@ -184,7 +186,7 @@ user_outside_the_cluster_is_refused(_Config) ->
 
 invalid_token_is_refused(_Config) ->
     foreach_panel(fun(Panel) ->
-        assert_refused(
+        panel_test_rest:assert_refused(
             ?ERR_UNAUTHORIZED(?ERR_BAD_TOKEN),
             panel_test_rest:get(Panel, ?MEMBER_ENDPOINT, #{auth => {token, <<"badToken">>}})
         )
@@ -254,28 +256,6 @@ panel_node(Panel) ->
 
 
 %% @private
-%% Creates a user of Onezone, makes it a member of the panel's cluster with the
-%% privileges and returns its access token.
--spec create_cluster_member(oct_background:entity_selector(), [privileges:cluster_privilege()]) ->
-    tokens:serialized().
-create_cluster_member(Panel, Privileges) ->
-    create_cluster_member(Panel, Privileges, []).
-
-
-%% @private
-%% As create_cluster_member/2, with a token that carries the caveats.
--spec create_cluster_member(
-    oct_background:entity_selector(), [privileges:cluster_privilege()], [caveats:caveat()]
-) ->
-    tokens:serialized().
-create_cluster_member(Panel, Privileges, Caveats) ->
-    UserId = ozw_test_rpc:create_user(),
-    ClusterId = panel_test_rpc:get_cluster_id(panel_node(Panel)),
-    ozw_test_rpc:add_user_to_cluster(ClusterId, UserId, Privileges),
-    tokens_test_utils:create_access_token(UserId, Caveats).
-
-
-%% @private
 %% Logs in to the GUI of the panel with the emergency passphrase, as the GUI
 %% does, and returns the token of the session. Both requests go to one node,
 %% which keeps the session.
@@ -307,8 +287,3 @@ service_type_of(Panel) ->
         <<"onezone">> -> ?OZ_PANEL;
         _ -> ?OP_PANEL
     end.
-
-
-%% @private
-assert_refused(ExpError, {ok, Code, _Headers, Body}) ->
-    ?assertEqual({errors:to_http_code(ExpError), ?REST_ERROR(ExpError)}, {Code, Body}).
