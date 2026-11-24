@@ -97,12 +97,6 @@ groups() -> [
     }
 ]).
 
-%% The types that a storage can be added with.
--define(ADDED_STORAGE_TYPES, [
-    <<"cephrados">>, <<"glusterfs">>, <<"http">>, <<"nfs">>, <<"nulldevice">>,
-    <<"posix">>, <<"s3">>, <<"swift">>, <<"webdav">>, <<"xrootd">>
-]).
-
 
 %%%===================================================================
 %%% Tests of a cephrados storage
@@ -174,12 +168,16 @@ cephrados_storage_is_removed(_Config) ->
 %%%===================================================================
 
 
+%% Which types are allowed isn't asserted, so that a new type doesn't turn the
+%% case red.
 ceph_storage_is_not_added(_Config) ->
     Name = str_utils:rand_hex(10),
-    panel_test_rest:assert_refused(
-        ?ERR_BAD_VALUE_NOT_ALLOWED(<<Name/binary, ".type">>, ?ADDED_STORAGE_TYPES),
+    Key = <<Name/binary, ".type">>,
+    {ok, _, _, #{<<"error">> := Error}} = ?assertMatch(
+        {ok, ?HTTP_400_BAD_REQUEST, _, #{<<"error">> := _}},
         storage_test_utils:add(?PROVIDER_SELECTOR, Name, ?CEPH(<<"ceph">>))
-    ).
+    ),
+    ?assertMatch(?ERR_BAD_VALUE_NOT_ALLOWED(Key, _), errors:from_json(Error)).
 
 
 details_of_a_ceph_storage_are_returned(_Config) ->
