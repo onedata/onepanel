@@ -37,12 +37,13 @@
     Key :: atom() => Value :: param()
 }.
 
-%% Storage information retrieved from op_worker
+%% Storage information retrieved from op_worker: its description under the
+%% names and in the types of the REST API's model.
 -type storage_details() :: #{
-    lumaFeed := op_worker_rpc:luma_feed(),
+    lumaFeed := binary(),
     qosParameters := onedata_storage:qos_parameters(),
     verificationPassed => boolean(),
-    atom() := binary()
+    atom() => json_utils:json_term()
 }.
 
 -type storages_map() :: #{Name :: name() => Params :: storage_params()}.
