@@ -10,7 +10,9 @@
 %%% about a cluster as Onezone knows it (its details, the summary of its
 %%% members, the details of a cluster asked by id) and of the token that
 %%% invites a user of Onezone to the cluster. The panel of a Oneprovider asks
-%%% its Onezone, the panel of the Onezone asks its own worker.
+%%% its Onezone, the panel of the Onezone asks its own worker. What the panel
+%%% of a Oneprovider tells about its cluster before the registration is tested
+%%% in pre_deployment_op_test_SUITE.
 %%% @end
 %%%-------------------------------------------------------------------
 -module(cluster_test_SUITE).

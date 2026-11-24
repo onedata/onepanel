@@ -10,8 +10,9 @@
 %%% (its details, the configuration of its cluster, its transfers mock, the
 %%% details of a provider asked by id) and of the changes it takes: of the
 %%% details and of the transfers mock. A registration, a deployment and an
-%%% unregistration are tested in the cluster suites, a change of the domain in
-%%% the dns suites.
+%%% unregistration are tested in the cl_* suites, a change of the domain in
+%%% the dns suites, what the panel tells before a deployment in
+%%% pre_deployment_op_test_SUITE.
 %%% @end
 %%%-------------------------------------------------------------------
 -module(provider_test_SUITE).

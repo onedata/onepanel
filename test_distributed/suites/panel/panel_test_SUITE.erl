@@ -11,7 +11,8 @@
 %%% progress, DNS check, tasks) and of the changes it takes: of the progress
 %%% markers, of the DNS check configuration and of the emergency passphrase.
 %%% The results of a DNS check are tested in the dns suites, the web
-%%% certificate in the le suites.
+%%% certificate in the le suites, the panel before a deployment in
+%%% pre_deployment_op_test_SUITE.
 %%% @end
 %%%-------------------------------------------------------------------
 -module(panel_test_SUITE).

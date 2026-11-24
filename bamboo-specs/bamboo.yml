@@ -69,7 +69,7 @@ stages:
         - dns_op
         - dns_oz
         - hosts
-        - hosts_join
+        - pre_deployment_op
         - model
         - le_op
         - le_oz
@@ -434,12 +434,12 @@ hosts:
     - <<: *ct_logs
       name: ct_logs_hosts.tar.gz
 
-hosts_join:
+pre_deployment_op:
   <<: *ct-onenv-job
   key: HOSTSJOIN
   artifacts:
     - <<: *ct_logs
-      name: ct_logs_hosts_join.tar.gz
+      name: ct_logs_pre_deployment_op.tar.gz
 
 le_op:
   <<: *ct-onenv-job
@@ -674,7 +674,7 @@ Coverage report:
     - artifact: ct_logs_dns_op.tar.gz
     - artifact: ct_logs_dns_oz.tar.gz
     - artifact: ct_logs_hosts.tar.gz
-    - artifact: ct_logs_hosts_join.tar.gz
+    - artifact: ct_logs_pre_deployment_op.tar.gz
     - artifact: ct_logs_le_op.tar.gz
     - artifact: ct_logs_le_oz.tar.gz
     - artifact: ct_logs_panel.tar.gz

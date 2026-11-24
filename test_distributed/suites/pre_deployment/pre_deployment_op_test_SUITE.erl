@@ -6,14 +6,17 @@
 %%% @end
 %%%-------------------------------------------------------------------
 %%% @doc
-%%% Tests of a node that joins the cluster of another panel and is removed
-%%% from it, on two nodes with no services deployed. The cases depend on
-%%% their order, and leave the nodes as they found them. The scenario also
-%%% serves the tests of the panel, of its Oneprovider, of its cluster and of
-%%% what it tells about a Onezone before a deployment.
+%%% Tests of the panel of a Oneprovider before a deployment, on two nodes
+%%% with no services deployed: of a node that joins the cluster of another
+%%% panel and is removed from it (the group hosts_join, whose cases depend on
+%%% their order and leave the nodes as they found them), and of what the
+%%% panel tells about itself, its Oneprovider, its cluster and a Onezone
+%%% (the cases of the *_before_deployment_test_base modules beside it). What
+%%% the panel of a Onezone refuses before its deployment is tested in
+%%% cl_deploy_oz_batch_test_SUITE.
 %%% @end
 %%%-------------------------------------------------------------------
--module(hosts_join_test_SUITE).
+-module(pre_deployment_op_test_SUITE).
 -author("Bartosz Walkowicz").
 
 -include("panel_test_rest.hrl").
@@ -48,9 +51,7 @@
 ]).
 
 all() -> [
-    free_node_is_not_joined_with_a_token_that_is_not_an_invitation,
-    free_node_joins_the_cluster_of_the_invitation,
-    host_without_services_is_removed,
+    {group, hosts_join},
     {group, panel_before_deployment},
     {group, provider_before_deployment},
     {group, cluster_before_deployment},
@@ -58,6 +59,11 @@ all() -> [
 ].
 
 groups() -> [
+    {hosts_join, [], [
+        free_node_is_not_joined_with_a_token_that_is_not_an_invitation,
+        free_node_joins_the_cluster_of_the_invitation,
+        host_without_services_is_removed
+    ]},
     {panel_before_deployment, [parallel], [
         configuration_tells_that_the_cluster_is_not_deployed,
         progress_has_no_marker_set,
@@ -230,8 +236,12 @@ init_per_suite(Config) ->
     }).
 
 
+%% Puts the testmaster back as init_per_suite found it, for a suite that the
+%% same CT run starts next.
 end_per_suite(_Config) ->
-    oct_background:end_per_suite().
+    oct_background:end_per_suite(),
+    panel_test_rest:set_host_address_infer_policy(domain),
+    panel_test_rest:unset_insecure_flag().
 
 
 %%%===================================================================

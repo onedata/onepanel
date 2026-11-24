@@ -10,7 +10,9 @@
 %%% (the configuration of its cluster, its policies, the messages of its GUI)
 %%% and of what the panel of a registered Oneprovider tells about its
 %%% Onezone. The cases that change a policy or a message read it first and
-%%% write it back. A deployment of a Onezone is tested in the cluster suites.
+%%% write it back. A deployment of a Onezone is tested in the cl_* suites,
+%%% what the panel of a Oneprovider tells about a Onezone before a deployment
+%%% in pre_deployment_op_test_SUITE.
 %%% @end
 %%%-------------------------------------------------------------------
 -module(zone_test_SUITE).

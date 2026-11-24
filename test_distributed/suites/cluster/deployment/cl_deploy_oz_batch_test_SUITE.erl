@@ -6,7 +6,8 @@
 %%% @end
 %%%-------------------------------------------------------------------
 %%% @doc
-%%% Integration tests of Onezone batch deployment.
+%%% Integration tests of Onezone batch deployment, and of what the panel of a
+%%% Onezone refuses before its deployment.
 %%% @end
 %%%-------------------------------------------------------------------
 -module(cl_deploy_oz_batch_test_SUITE).
