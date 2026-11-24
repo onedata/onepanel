@@ -96,7 +96,9 @@ current_user_is_described(_Config) ->
 
 current_user_is_not_described_to_root(_Config) ->
     lists:foreach(fun(Panel) ->
-        panel_test_rest:assert_refused(?ERROR_NOT_FOUND, get(Panel, ?CURRENT_USER_PATH, root))
+        panel_test_rest:assert_refused(
+            Panel, ?ERROR_NOT_FOUND, get(Panel, ?CURRENT_USER_PATH, root)
+        )
     end, ?PANELS).
 
 
@@ -118,7 +120,7 @@ clusters_of_the_current_user_are_listed(_Config) ->
 
 clusters_of_the_current_user_are_not_listed_to_root(_Config) ->
     lists:foreach(fun(Panel) ->
-        panel_test_rest:assert_refused(?ERROR_NOT_FOUND, get(Panel, ?CLUSTERS_PATH, root))
+        panel_test_rest:assert_refused(Panel, ?ERROR_NOT_FOUND, get(Panel, ?CLUSTERS_PATH, root))
     end, ?PANELS).
 
 
@@ -180,6 +182,7 @@ user_that_onezone_refuses_is_not_created(_Config) ->
     lists:foreach(fun({Change, Refusal}) ->
         Users = lists:sort(ozw_test_rpc:list_users()),
         panel_test_rest:assert_refused(
+            Change,
             ?ERR_ON_NODES(Refusal, Hosts),
             post(zone, ?USERS_PATH, root, maps:merge(#{
                 <<"username">> => new_username(), <<"password">> => ?PASSWORD
@@ -196,6 +199,7 @@ user_that_onezone_refuses_is_not_created(_Config) ->
 
     lists:foreach(fun(Groups) ->
         panel_test_rest:assert_refused(
+            Groups,
             ?ERR_ON_NODES(?ERROR_NOT_FOUND, Hosts),
             post(zone, ?USERS_PATH, root, #{
                 <<"username">> => new_username(), <<"password">> => ?PASSWORD,
@@ -257,6 +261,7 @@ password_that_onezone_refuses_is_not_set(_Config) ->
 
     lists:foreach(fun(RefusedPassword) ->
         panel_test_rest:assert_refused(
+            RefusedPassword,
             ?ERR_ON_NODES(?ERR_BAD_VALUE_PASSWORD, Hosts),
             set_password(UserId, root, RefusedPassword)
         ),

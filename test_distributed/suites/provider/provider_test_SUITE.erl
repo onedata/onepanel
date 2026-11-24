@@ -255,7 +255,7 @@ provider_is_not_described_to_root(_Config) ->
     ProviderId = oct_background:get_provider_id(?PROVIDER_SELECTOR),
 
     lists:foreach(fun(Panel) ->
-        panel_test_rest:assert_refused(?ERROR_NOT_FOUND, describe(Panel, ProviderId, root))
+        panel_test_rest:assert_refused(Panel, ?ERROR_NOT_FOUND, describe(Panel, ProviderId, root))
     end, ?PANELS).
 
 
@@ -264,7 +264,7 @@ unknown_provider_is_not_found(_Config) ->
 
     lists:foreach(fun(Panel) ->
         panel_test_rest:assert_refused(
-            ?ERROR_NOT_FOUND, describe(Panel, <<"unknown-provider">>, Member)
+            Panel, ?ERROR_NOT_FOUND, describe(Panel, <<"unknown-provider">>, Member)
         )
     end, ?PANELS).
 

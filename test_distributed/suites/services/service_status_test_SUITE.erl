@@ -78,14 +78,16 @@ status_on_each_host_is_returned(Config) ->
 
 status_on_an_unknown_host_is_not_found(Config) ->
     lists:foreach(fun(Path) ->
-        panel_test_rest:assert_refused(?ERROR_NOT_FOUND, get(Config, on_host(Path, ?UNKNOWN_HOST)))
+        panel_test_rest:assert_refused(
+            Path, ?ERROR_NOT_FOUND, get(Config, on_host(Path, ?UNKNOWN_HOST))
+        )
     end, service_paths(Config)).
 
 
 service_on_an_unknown_host_is_not_started(Config) ->
     lists:foreach(fun(Path) ->
         panel_test_rest:assert_refused(
-            ?ERROR_NOT_FOUND, patch(Config, on_host(Path, ?UNKNOWN_HOST))
+            Path, ?ERROR_NOT_FOUND, patch(Config, on_host(Path, ?UNKNOWN_HOST))
         )
     end, service_paths(Config)).
 
@@ -95,6 +97,7 @@ instances_are_not_added_to_a_host_that_has_the_service(Config) ->
 
     lists:foreach(fun(Service) ->
         panel_test_rest:assert_refused(
+            Service,
             ?ERROR_ALREADY_EXISTS,
             post(Config, service_path(Config, Service), new_instances(Service, Host))
         )

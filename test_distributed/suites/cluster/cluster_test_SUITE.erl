@@ -88,6 +88,7 @@ cluster_asked_by_id_is_described_to_its_member(_Config) ->
 cluster_asked_by_id_is_not_described_to_root(_Config) ->
     lists:foreach(fun({Panel, Asked}) ->
         panel_test_rest:assert_refused(
+            {Panel, Asked},
             ?ERROR_NOT_FOUND,
             get(Panel, ?CLUSTER_BY_ID_PATH(panel_test_rpc:get_cluster_id(Asked)), root)
         )
@@ -99,7 +100,7 @@ unknown_cluster_is_not_found(_Config) ->
 
     lists:foreach(fun(Panel) ->
         panel_test_rest:assert_refused(
-            ?ERROR_NOT_FOUND, get(Panel, ?CLUSTER_BY_ID_PATH(<<"unknown-cluster">>), Member)
+            Panel, ?ERROR_NOT_FOUND, get(Panel, ?CLUSTER_BY_ID_PATH(<<"unknown-cluster">>), Member)
         )
     end, ?PANELS).
 

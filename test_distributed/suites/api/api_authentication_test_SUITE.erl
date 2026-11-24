@@ -103,6 +103,7 @@ forged_token_of_a_gui_session_is_refused(_Config) ->
             [Prefix, SessionId, <<"forged">>], <<?ONEPANEL_TOKEN_SEPARATOR>>
         ),
         panel_test_rest:assert_refused(
+            Panel,
             ?ERR_UNAUTHORIZED(?ERR_TOKEN_INVALID),
             panel_test_rest:get(panel_node(Panel), ?MEMBER_ENDPOINT, #{auth => {token, Forged}})
         )
@@ -113,6 +114,7 @@ wrong_basic_credentials_are_refused(_Config) ->
     foreach_panel(fun(Panel) ->
         lists:foreach(fun(Auth) ->
             panel_test_rest:assert_refused(
+                {Panel, panel_test_rest:auth_label(Auth)},
                 ?ERR_UNAUTHORIZED(?ERR_BAD_BASIC_CREDENTIALS),
                 panel_test_rest:get(Panel, ?MEMBER_ENDPOINT, #{auth => Auth})
             )
@@ -144,6 +146,7 @@ privileges_of_a_cluster_member_are_honoured(_Config) ->
         OtherPrivileges = privileges:cluster_admin() -- [?CLUSTER_UPDATE],
         Unprivileged = panel_test_utils:create_cluster_member([Panel], OtherPrivileges),
         panel_test_rest:assert_refused(
+            Panel,
             ?ERR_FORBIDDEN,
             panel_test_rest:post(Panel, ?INVITE_TOKENS_ENDPOINT, #{auth => Unprivileged})
         )
@@ -168,6 +171,7 @@ api_caveat_of_a_token_limits_what_it_authorizes(_Config) ->
             panel_test_rest:get(Panel, ?PEER_ENDPOINT, #{auth => Member})
         ),
         panel_test_rest:assert_refused(
+            Panel,
             ?ERR_UNAUTHORIZED(?ERR_TOKEN_CAVEAT_UNVERIFIED(Caveat)),
             panel_test_rest:get(Panel, ?MEMBER_ENDPOINT, #{auth => Member})
         )
@@ -178,6 +182,7 @@ user_outside_the_cluster_is_refused(_Config) ->
     foreach_panel(fun(Panel) ->
         Token = tokens_test_utils:create_access_token(ozw_test_rpc:create_user()),
         panel_test_rest:assert_refused(
+            Panel,
             ?ERR_UNAUTHORIZED(?ERR_TOKEN_SERVICE_FORBIDDEN(service_of(Panel))),
             panel_test_rest:get(Panel, ?MEMBER_ENDPOINT, #{auth => {token, Token}})
         )
@@ -187,6 +192,7 @@ user_outside_the_cluster_is_refused(_Config) ->
 invalid_token_is_refused(_Config) ->
     foreach_panel(fun(Panel) ->
         panel_test_rest:assert_refused(
+            Panel,
             ?ERR_UNAUTHORIZED(?ERR_BAD_TOKEN),
             panel_test_rest:get(Panel, ?MEMBER_ENDPOINT, #{auth => {token, <<"badToken">>}})
         )

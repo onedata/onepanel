@@ -346,6 +346,7 @@ mappings_of_an_imported_storage_need_the_storage_imported(ProviderSelector) ->
 
     lists:foreach(fun({Path, Mapping}) ->
         panel_test_rest:assert_refused(
+            Path,
             ?ERR_ON_NODES(
                 ?ERR_REQUIRES_IMPORTED_STORAGE(StorageId),
                 panel_test_utils:hostnames(ProviderSelector)

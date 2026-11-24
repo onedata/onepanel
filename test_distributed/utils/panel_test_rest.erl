@@ -33,8 +33,9 @@
 
     request/2,
 
-    assert_refused/2,
-    code_and_body/1
+    assert_refused/2, assert_refused/3,
+    code_and_body/1,
+    auth_label/1
 ]).
 
 -type request_auth() ::
@@ -159,9 +160,31 @@ assert_refused(ExpError, {ok, Code, _Headers, Body}) ->
     ok.
 
 
+%%--------------------------------------------------------------------
+%% @doc
+%% As assert_refused/2, for a request that a term names (a panel, a node,
+%% the label of the credentials): a failure prints the term beside the code
+%% and the body.
+%% @end
+%%--------------------------------------------------------------------
+-spec assert_refused(What :: term(), errors:error(), response()) -> ok.
+assert_refused(What, ExpError, {ok, Code, _Headers, Body}) ->
+    ?assertEqual(
+        {What, errors:to_http_code(ExpError), ?REST_ERROR(ExpError)}, {What, Code, Body}
+    ),
+    ok.
+
+
 -spec code_and_body(response()) -> {http_client:code(), binary() | json_utils:json_term()}.
 code_and_body({ok, Code, _Headers, Body}) ->
     {Code, Body}.
+
+
+%% @doc The credentials as a failure's report may name them: no token, no password.
+-spec auth_label(request_auth()) -> root | none | token | {basic, Username :: binary()}.
+auth_label({token, _}) -> token;
+auth_label({basic, Username, _Password}) -> {basic, Username};
+auth_label(Auth) -> Auth.
 
 
 %%%===================================================================

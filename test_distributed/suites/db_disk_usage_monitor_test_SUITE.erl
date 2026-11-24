@@ -103,15 +103,15 @@ panel_rest_block_test_base(Service) ->
     ?rpc(TargetPanelNode, db_disk_usage_monitor:restart_periodic_check()),
     assert_cluster_wide_circuit_breaker_state(open, Service),
 
-    lists:foreach(fun(Response) ->
-        panel_test_rest:assert_refused(?ERR_SERVICE_UNAVAILABLE, Response)
+    lists:foreach(fun({Way, Response}) ->
+        panel_test_rest:assert_refused(Way, ?ERR_SERVICE_UNAVAILABLE, Response)
     end, get_test_image_in_every_way(TargetPanelNodes)),
 
     set_panel_env(TargetPanelNodes, db_disk_usage_circuit_breaker_activation_threshold, 1.0),
     assert_cluster_wide_circuit_breaker_state(closed, Service),
 
-    lists:foreach(fun(Response) ->
-        ?assertMatch({ok, ?HTTP_200_OK, _, _}, Response)
+    lists:foreach(fun({Way, Response}) ->
+        ?assertMatch({Way, {ok, ?HTTP_200_OK, _, _}}, {Way, Response})
     end, get_test_image_in_every_way(TargetPanelNodes)).
 
 
@@ -266,13 +266,18 @@ get_worker_name(?SERVICE_OPW) -> ?SERVICE_OP.
 %% Asks each panel node for the test image, an endpoint open to anyone:
 %% without credentials and as root, straight and through the worker's proxy.
 %% The circuit breaker refuses a request before it is authenticated, so the
-%% client makes no difference to it.
+%% client makes no difference to it. Each answer comes with the way it was
+%% asked for.
 %% @end
 %%--------------------------------------------------------------------
--spec get_test_image_in_every_way([node()]) -> [panel_test_rest:response()].
+-spec get_test_image_in_every_way([node()]) ->
+    [{{node(), none | root, Proxy :: boolean()}, panel_test_rest:response()}].
 get_test_image_in_every_way(PanelNodes) ->
     [
-        panel_test_rest:get(PanelNode, <<"/test_image">>, #{auth => Auth, proxy => Proxy})
+        {
+            {PanelNode, Auth, Proxy},
+            panel_test_rest:get(PanelNode, <<"/test_image">>, #{auth => Auth, proxy => Proxy})
+        }
         || PanelNode <- PanelNodes, Auth <- [none, root], Proxy <- [false, true]
     ].
 
