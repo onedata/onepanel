@@ -174,7 +174,7 @@ user_is_created_with_a_name_and_a_password_alone(_Config) ->
 
 %% What a refused request with an unknown group leaves behind isn't checked.
 user_that_onezone_refuses_is_not_created(_Config) ->
-    Hosts = hostnames_of_the_worker(),
+    Hosts = panel_test_utils:hostnames(zone),
 
     lists:foreach(fun({Change, Refusal}) ->
         Users = lists:sort(ozw_test_rpc:list_users()),
@@ -225,7 +225,7 @@ user_is_described(_Config) ->
 
 unknown_user_is_not_found(_Config) ->
     panel_test_rest:assert_refused(
-        ?ERR_ON_NODES(?ERROR_NOT_FOUND, hostnames_of_the_worker()),
+        ?ERR_ON_NODES(?ERROR_NOT_FOUND, panel_test_utils:hostnames(zone)),
         get(zone, ?USER_PATH(<<"unknown-user">>), root)
     ).
 
@@ -250,7 +250,7 @@ password_of_a_user_is_set(_Config) ->
 
 
 password_that_onezone_refuses_is_not_set(_Config) ->
-    Hosts = hostnames_of_the_worker(),
+    Hosts = panel_test_utils:hostnames(zone),
     Username = new_username(),
     UserId = ozw_test_rpc:create_user(#{<<"username">> => Username, <<"password">> => ?PASSWORD}),
 
@@ -339,11 +339,6 @@ created_user(Response) ->
 cluster_id(Panel) ->
     [PanelNode | _] = panel_test_utils:get_panel_nodes(Panel),
     panel_test_rpc:get_cluster_id(PanelNode).
-
-
-%% @private
-hostnames_of_the_worker() ->
-    [list_to_binary(utils:get_host(Node)) || Node <- oct_background:get_zone_nodes()].
 
 
 %% @private

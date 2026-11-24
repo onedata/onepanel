@@ -120,7 +120,8 @@ scan_is_not_started_while_another_runs(_Config) ->
     await_status(SpaceId, <<"running">>),
 
     panel_test_rest:assert_refused(
-        ?ERR_ON_NODES(?ERROR_ALREADY_EXISTS, provider_hostnames()), start_scan(SpaceId)
+        ?ERR_ON_NODES(?ERROR_ALREADY_EXISTS, panel_test_utils:hostnames(?PROVIDER_SELECTOR)),
+        start_scan(SpaceId)
     ),
 
     {ok, ?HTTP_204_NO_CONTENT, _, _} = stop_scan(SpaceId).
@@ -140,14 +141,16 @@ stopping_when_no_scan_runs_is_refused(_Config) ->
     await_scans(SpaceId, 1),
 
     panel_test_rest:assert_refused(
-        ?ERR_ON_NODES(?ERROR_NOT_FOUND, provider_hostnames()), stop_scan(SpaceId)
+        ?ERR_ON_NODES(?ERROR_NOT_FOUND, panel_test_utils:hostnames(?PROVIDER_SELECTOR)),
+        stop_scan(SpaceId)
     ).
 
 
 space_with_a_manual_import_has_no_auto_import_info(_Config) ->
     {SpaceId, _StorageId} = support_space_with_import(<<"manual">>),
     panel_test_rest:assert_refused(
-        ?ERR_ON_NODES(?ERROR_NOT_FOUND, provider_hostnames()), get_info(SpaceId)
+        ?ERR_ON_NODES(?ERROR_NOT_FOUND, panel_test_utils:hostnames(?PROVIDER_SELECTOR)),
+        get_info(SpaceId)
     ).
 
 
@@ -239,11 +242,6 @@ await_status(SpaceId, Status) ->
     ?assertMatch(
         {ok, ?HTTP_200_OK, _, #{<<"status">> := Status}}, get_info(SpaceId), ?ATTEMPTS
     ).
-
-
-%% @private
-provider_hostnames() ->
-    space_test_utils:provider_hostnames(?PROVIDER_SELECTOR).
 
 
 %% @private

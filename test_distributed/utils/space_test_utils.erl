@@ -20,8 +20,7 @@
     create_space_and_support_token/1,
     create_and_support_space/3, create_and_support_space/4,
     is_supported/2,
-    add_imported_storage/1, add_imported_storage/2,
-    provider_hostnames/1
+    add_imported_storage/1, add_imported_storage/2
 ]).
 
 -define(ATTEMPTS, 60).
@@ -83,15 +82,4 @@ add_imported_storage(ProviderSelector, FilesCount) ->
     panel_test_rpc:add_storage(ProviderSelector, #{Name => #{
         <<"type">> => <<"posix">>, <<"mountPoint">> => MountPoint, <<"importedStorage">> => true
     }}).
-
-
-%%--------------------------------------------------------------------
-%% @doc
-%% Returns the hosts of the provider's workers, as an error raised on its
-%% nodes names them.
-%% @end
-%%--------------------------------------------------------------------
--spec provider_hostnames(oct_background:entity_selector()) -> [binary()].
-provider_hostnames(ProviderSelector) ->
-    panel_test_utils:to_hostnames(oct_background:get_provider_nodes(ProviderSelector)).
 

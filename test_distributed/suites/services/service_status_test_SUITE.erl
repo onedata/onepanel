@@ -56,7 +56,9 @@ groups() -> [
 
 
 statuses_on_all_hosts_are_returned(Config) ->
-    Healthy = maps:from_list([{Host, <<"healthy">>} || Host <- hostnames(Config)]),
+    Healthy = maps:from_list([
+        {Host, <<"healthy">>} || Host <- panel_test_utils:hostnames(selector(Config))
+    ]),
 
     lists:foreach(fun(Path) ->
         {ok, Code, _, Statuses} = get(Config, Path),
@@ -68,7 +70,10 @@ status_on_each_host_is_returned(Config) ->
     lists:foreach(fun(Path) ->
         {ok, Code, _, Status} = get(Config, Path),
         ?assertEqual({Path, ?HTTP_200_OK, <<"healthy">>}, {Path, Code, Status})
-    end, [on_host(Path, Host) || Path <- service_paths(Config), Host <- hostnames(Config)]).
+    end, [
+        on_host(Path, Host)
+        || Path <- service_paths(Config), Host <- panel_test_utils:hostnames(selector(Config))
+    ]).
 
 
 status_on_an_unknown_host_is_not_found(Config) ->
@@ -86,7 +91,7 @@ service_on_an_unknown_host_is_not_started(Config) ->
 
 
 instances_are_not_added_to_a_host_that_has_the_service(Config) ->
-    [Host | _] = hostnames(Config),
+    [Host | _] = panel_test_utils:hostnames(selector(Config)),
 
     lists:foreach(fun(Service) ->
         panel_test_rest:assert_refused(
@@ -105,7 +110,10 @@ nagios_report_of_the_workers_is_returned(Config) ->
         xmerl_scan:string(binary_to_list(Report)),
     ?assertEqual("ok", attribute(status, Attributes)),
     ?assertEqual(
-        lists:sort([{Worker ++ "@" ++ binary_to_list(Host), "ok"} || Host <- hostnames(Config)]),
+        lists:sort([
+            {Worker ++ "@" ++ binary_to_list(Host), "ok"}
+            || Host <- panel_test_utils:hostnames(selector(Config))
+        ]),
         lists:sort([
             {attribute(name, OfNode), attribute(status, OfNode)}
             || #xmlElement{attributes = OfNode} <- Content
@@ -118,6 +126,7 @@ nagios_report_of_the_workers_is_returned(Config) ->
 %%%===================================================================
 
 
+%% In the scenario every service of a cluster runs on each of its hosts.
 init_per_suite(Config) ->
     oct_background:init_per_suite(Config, #onenv_test_config{
         onenv_scenario = "1op_2nodes_2ones3"
@@ -208,12 +217,6 @@ service_path(Config, Service) ->
 %% @private
 on_host(Path, Host) ->
     <<Path/binary, "/", Host/binary>>.
-
-
-%% @private
-%% The hosts of the cluster; in the scenario every service runs on each.
-hostnames(Config) ->
-    panel_test_utils:to_hostnames(panel_test_utils:get_worker_nodes(selector(Config))).
 
 
 %% @private

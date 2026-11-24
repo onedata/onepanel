@@ -91,7 +91,7 @@ infer_node_details(Node) ->
     }.
 
 
--spec get_all_hosts(node()) -> [binary()].
+-spec get_all_hosts(oct_background:node_selector()) -> [binary()].
 get_all_hosts(PanelNode) ->
     {ok, _, _, Resp} = ?assertMatch(
         {ok, ?HTTP_200_OK, _, _},

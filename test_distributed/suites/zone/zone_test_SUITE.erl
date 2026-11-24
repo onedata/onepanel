@@ -68,7 +68,7 @@ all() -> [
 
 
 cluster_configuration_is_returned(_Config) ->
-    [Host] = Hosts = hostnames_of_the_worker(),
+    [Host] = Hosts = panel_test_utils:hostnames(zone),
     Expected = #{
         <<"cluster">> => #{
             <<"master">> => Host,
@@ -260,11 +260,6 @@ code_and_body({ok, Code, _Headers, Body}) ->
 %%%===================================================================
 %%% The Onezone as its worker has it
 %%%===================================================================
-
-
-%% @private
-hostnames_of_the_worker() ->
-    [list_to_binary(utils:get_host(Node)) || Node <- oct_background:get_zone_nodes()].
 
 
 %% @private

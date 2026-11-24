@@ -160,7 +160,10 @@ auto_cleaning_is_not_configured_without_file_popularity(_Config) ->
     SpaceId = create_and_support_space(),
 
     panel_test_rest:assert_refused(
-        ?ERR_ON_NODES(?ERR_FILE_POPULARITY_DISABLED, provider_hostnames()),
+        ?ERR_ON_NODES(
+            ?ERR_FILE_POPULARITY_DISABLED,
+            panel_test_utils:hostnames(?PROVIDER_SELECTOR)
+        ),
         configure_auto_cleaning(SpaceId, full_configuration())
     ),
     ?assertEqual({ok, #{}}, configuration_of(SpaceId)).
@@ -171,7 +174,10 @@ target_above_the_threshold_is_refused(_Config) ->
     enable_file_popularity(SpaceId),
 
     panel_test_rest:assert_refused(
-        ?ERR_ON_NODES(?ERR_BAD_VALUE_TOO_HIGH(<<"target">>, 2000), provider_hostnames()),
+        ?ERR_ON_NODES(
+            ?ERR_BAD_VALUE_TOO_HIGH(<<"target">>, 2000),
+            panel_test_utils:hostnames(?PROVIDER_SELECTOR)
+        ),
         configure_auto_cleaning(SpaceId, #{
             <<"enabled">> => true, <<"target">> => 2001, <<"threshold">> => 2000
         })
@@ -185,7 +191,8 @@ threshold_above_the_support_size_is_refused(_Config) ->
 
     panel_test_rest:assert_refused(
         ?ERR_ON_NODES(
-            ?ERR_BAD_VALUE_TOO_HIGH(<<"threshold">>, ?SUPPORT_SIZE), provider_hostnames()
+            ?ERR_BAD_VALUE_TOO_HIGH(<<"threshold">>, ?SUPPORT_SIZE),
+            panel_test_utils:hostnames(?PROVIDER_SELECTOR)
         ),
         configure_auto_cleaning(SpaceId, #{
             <<"enabled">> => true, <<"target">> => 1000, <<"threshold">> => ?SUPPORT_SIZE + 1
@@ -199,7 +206,10 @@ negative_target_is_refused(_Config) ->
     enable_file_popularity(SpaceId),
 
     panel_test_rest:assert_refused(
-        ?ERR_ON_NODES(?ERR_BAD_VALUE_TOO_LOW(<<"target">>, 0), provider_hostnames()),
+        ?ERR_ON_NODES(
+            ?ERR_BAD_VALUE_TOO_LOW(<<"target">>, 0),
+            panel_test_utils:hostnames(?PROVIDER_SELECTOR)
+        ),
         configure_auto_cleaning(SpaceId, #{
             <<"enabled">> => true, <<"target">> => -1, <<"threshold">> => 2000
         })
@@ -268,7 +278,7 @@ cleaning_is_not_started_while_disabled(_Config) ->
     enable_file_popularity(SpaceId),
 
     panel_test_rest:assert_refused(
-        ?ERR_ON_NODES(?ERR_AUTO_CLEANING_DISABLED, provider_hostnames()),
+        ?ERR_ON_NODES(?ERR_AUTO_CLEANING_DISABLED, panel_test_utils:hostnames(?PROVIDER_SELECTOR)),
         start_cleaning(SpaceId)
     ).
 
@@ -277,7 +287,10 @@ cleaning_is_not_started_without_file_popularity(_Config) ->
     SpaceId = create_and_support_space(),
 
     panel_test_rest:assert_refused(
-        ?ERR_ON_NODES(?ERR_FILE_POPULARITY_DISABLED, provider_hostnames()),
+        ?ERR_ON_NODES(
+            ?ERR_FILE_POPULARITY_DISABLED,
+            panel_test_utils:hostnames(?PROVIDER_SELECTOR)
+        ),
         start_cleaning(SpaceId)
     ).
 
@@ -302,7 +315,7 @@ space_never_cleaned_has_no_reports(_Config) ->
 unknown_report_is_not_returned(_Config) ->
     SpaceId = create_and_support_space(),
     panel_test_rest:assert_refused(
-        ?ERR_ON_NODES(?ERROR_NOT_FOUND, provider_hostnames()),
+        ?ERR_ON_NODES(?ERROR_NOT_FOUND, panel_test_utils:hostnames(?PROVIDER_SELECTOR)),
         get_report(SpaceId, <<"unknownReport">>)
     ).
 
@@ -431,11 +444,6 @@ enable_file_popularity(SpaceId) ->
     ?assertMatch(
         {ok, ?HTTP_200_OK, _, #{<<"enabled">> := true}}, get_file_popularity(SpaceId), ?ATTEMPTS
     ).
-
-
-%% @private
-provider_hostnames() ->
-    space_test_utils:provider_hostnames(?PROVIDER_SELECTOR).
 
 
 %% @private

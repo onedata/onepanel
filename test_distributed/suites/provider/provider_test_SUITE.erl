@@ -114,7 +114,7 @@ provider_details_are_changed(_Config) ->
 %% Onezone decides what a name, a location and an email may be; the panel
 %% passes its refusal on as the error of the provider's nodes.
 details_that_onezone_refuses_are_not_changed(_Config) ->
-    Hosts = space_test_utils:provider_hostnames(?PROVIDER_SELECTOR),
+    Hosts = panel_test_utils:hostnames(?PROVIDER_SELECTOR),
 
     lists:foreach(fun({Change, Refusal}) ->
         panel_test_rest:assert_refused(
@@ -150,7 +150,7 @@ registered_provider_is_not_registered_again(_Config) ->
 
 
 cluster_configuration_is_returned(_Config) ->
-    [Host] = Hosts = space_test_utils:provider_hostnames(?PROVIDER_SELECTOR),
+    [Host] = Hosts = panel_test_utils:hostnames(?PROVIDER_SELECTOR),
 
     ?assertEqual(
         {?HTTP_200_OK, #{

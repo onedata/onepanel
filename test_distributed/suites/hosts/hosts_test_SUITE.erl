@@ -56,12 +56,14 @@ groups() -> [
 
 
 hosts_of_the_cluster_are_listed(Config) ->
-    ?assertMatch({ok, ?HTTP_200_OK, _, _}, get(Config, <<"/hosts">>)),
-    ?assertEqual(hostnames(Config), hosts_listed(Config)).
+    ?assertEqual(
+        panel_test_utils:hostnames(selector(Config)),
+        cluster_management_test_utils:get_all_hosts(selector(Config))
+    ).
 
 
 details_of_the_node_are_returned_to_anyone(Config) ->
-    [Hostname] = hostnames(Config),
+    [Hostname] = panel_test_utils:hostnames(selector(Config)),
     ClusterType = atom_to_binary(maps:get(cluster_type, ?config(cluster, Config))),
 
     {ok, Code, _, Details} = panel_test_rest:get(selector(Config), <<"/node">>, #{}),
@@ -79,12 +81,12 @@ unknown_host_is_not_removed(Config) ->
 
 
 host_with_services_is_not_removed(Config) ->
-    [Hostname] = hostnames(Config),
+    [Hostname] = panel_test_utils:hostnames(selector(Config)),
 
     panel_test_rest:assert_refused(
         ?ERROR_NOT_SUPPORTED, delete(Config, <<"/hosts/", Hostname/binary>>)
     ),
-    ?assertEqual([Hostname], hosts_listed(Config)).
+    ?assertEqual([Hostname], cluster_management_test_utils:get_all_hosts(selector(Config))).
 
 
 %% Only the refusal is asserted: which error a client without credentials
@@ -96,7 +98,10 @@ node_in_a_cluster_is_not_joined_to_another(Config) ->
     ),
 
     ?assert(Code >= ?HTTP_400_BAD_REQUEST),
-    ?assertEqual(hostnames(Config), hosts_listed(Config)).
+    ?assertEqual(
+        panel_test_utils:hostnames(selector(Config)),
+        cluster_management_test_utils:get_all_hosts(selector(Config))
+    ).
 
 
 %% Neither the code nor the error's details are asserted: the panel answers
@@ -109,7 +114,10 @@ root_is_told_that_the_node_is_in_a_cluster(Config) ->
             auth => root, json => invitation_to_the_other_cluster(Config)
         })
     ),
-    ?assertEqual(hostnames(Config), hosts_listed(Config)).
+    ?assertEqual(
+        panel_test_utils:hostnames(selector(Config)),
+        cluster_management_test_utils:get_all_hosts(selector(Config))
+    ).
 
 
 ips_of_the_hosts_are_returned(Config) ->
@@ -162,11 +170,6 @@ end_per_group(_Group, Config) ->
 
 
 %% @private
-get(Config, Path) ->
-    panel_test_rest:get(selector(Config), Path, #{auth => root}).
-
-
-%% @private
 delete(Config, Path) ->
     panel_test_rest:delete(selector(Config), Path, #{auth => root}).
 
@@ -192,18 +195,6 @@ cases() -> [
 %% @private
 selector(Config) ->
     maps:get(selector, ?config(cluster, Config)).
-
-
-%% @private
-hosts_listed(Config) ->
-    {ok, _, _, Hosts} = get(Config, <<"/hosts">>),
-    Hosts.
-
-
-%% @private
-%% The hosts of the cluster, in order; the scenario gives each cluster one.
-hostnames(Config) ->
-    lists:sort(panel_test_utils:to_hostnames(panel_test_utils:get_worker_nodes(selector(Config)))).
 
 
 %% @private

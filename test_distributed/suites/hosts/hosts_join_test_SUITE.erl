@@ -97,28 +97,35 @@ free_node_is_not_joined_with_a_token_that_is_not_an_invitation(Config) ->
 
 free_node_joins_the_cluster_of_the_invitation(Config) ->
     {ClusterNode, FreeNode} = panel_nodes(Config),
-    ?assertEqual([hostname(ClusterNode)], hosts_listed(ClusterNode)),
+    ?assertEqual(
+        panel_test_utils:to_hostnames([ClusterNode]),
+        cluster_management_test_utils:get_all_hosts(ClusterNode)
+    ),
 
     ?assertMatch(
         {ok, ?HTTP_204_NO_CONTENT, _, _}, join_cluster(FreeNode, invitation(ClusterNode))
     ),
 
     ?assertEqual(
-        lists:sort([hostname(ClusterNode), hostname(FreeNode)]), hosts_listed(ClusterNode)
+        lists:sort(panel_test_utils:to_hostnames([ClusterNode, FreeNode])),
+        cluster_management_test_utils:get_all_hosts(ClusterNode)
     ).
 
 
 host_without_services_is_removed(Config) ->
     {ClusterNode, JoinedNode} = panel_nodes(Config),
-    JoinedHost = hostname(JoinedNode),
-    ?assert(lists:member(JoinedHost, hosts_listed(ClusterNode))),
+    [JoinedHost] = panel_test_utils:to_hostnames([JoinedNode]),
+    ?assert(lists:member(JoinedHost, cluster_management_test_utils:get_all_hosts(ClusterNode))),
 
     ?assertMatch(
         {ok, ?HTTP_204_NO_CONTENT, _, _},
         panel_test_rest:delete(ClusterNode, <<"/hosts/", JoinedHost/binary>>, #{auth => root})
     ),
 
-    ?assertEqual([hostname(ClusterNode)], hosts_listed(ClusterNode)).
+    ?assertEqual(
+        panel_test_utils:to_hostnames([ClusterNode]),
+        cluster_management_test_utils:get_all_hosts(ClusterNode)
+    ).
 
 
 %%%===================================================================
@@ -236,17 +243,6 @@ end_per_suite(_Config) ->
 panel_nodes(Config) ->
     [ClusterNode, OtherNode] = ?config(op_panel_nodes, Config),
     {ClusterNode, OtherNode}.
-
-
-%% @private
-hostname(Node) ->
-    dns_test_utils:get_hostname(Node).
-
-
-%% @private
-hosts_listed(Node) ->
-    {ok, ?HTTP_200_OK, _, Hosts} = panel_test_rest:get(Node, <<"/hosts">>, #{auth => root}),
-    lists:sort(Hosts).
 
 
 %% @private

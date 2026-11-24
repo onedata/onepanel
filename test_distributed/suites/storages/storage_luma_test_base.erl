@@ -152,7 +152,7 @@ user_mapping_is_not_added_twice(ProviderSelector) ->
     ),
 
     panel_test_rest:assert_refused(
-        ?ERR_ON_NODES(?ERROR_ALREADY_EXISTS, hostnames(ProviderSelector)),
+        ?ERR_ON_NODES(?ERROR_ALREADY_EXISTS, panel_test_utils:hostnames(ProviderSelector)),
         add_user_mapping(ProviderSelector, StorageId, UserId, 1001, 2001)
     ),
 
@@ -168,7 +168,8 @@ user_mapping_with_credentials_of_another_type_is_not_added(ProviderSelector) ->
 
     panel_test_rest:assert_refused(
         ?ERR_ON_NODES(
-            ?ERR_BAD_VALUE_NOT_ALLOWED(<<"type">>, [<<"posix">>]), hostnames(ProviderSelector)
+            ?ERR_BAD_VALUE_NOT_ALLOWED(<<"type">>, [<<"posix">>]),
+            panel_test_utils:hostnames(ProviderSelector)
         ),
         ask(ProviderSelector, post, StorageId, local_feed(?USERS), #{
             <<"onedataUser">> => ?ONEDATA_USER(UserId),
@@ -191,7 +192,7 @@ user_mapping_with_posix_credentials_is_not_added_to_a_null_device(ProviderSelect
     panel_test_rest:assert_refused(
         ?ERR_ON_NODES(
             ?ERR_BAD_VALUE_NOT_ALLOWED(<<"type">>, [<<"nulldevice">>]),
-            hostnames(ProviderSelector)
+            panel_test_utils:hostnames(ProviderSelector)
         ),
         add_user_mapping(ProviderSelector, StorageId, UserId, 1000, 2000)
     ),
@@ -224,7 +225,7 @@ unknown_user_mapping_is_not_modified(ProviderSelector) ->
     UserId = ozw_test_rpc:create_user(),
 
     panel_test_rest:assert_refused(
-        ?ERR_ON_NODES(?ERROR_NOT_FOUND, hostnames(ProviderSelector)),
+        ?ERR_ON_NODES(?ERROR_NOT_FOUND, panel_test_utils:hostnames(ProviderSelector)),
         modify_user_mapping(ProviderSelector, StorageId, UserId, 1001, 2001)
     ),
 
@@ -346,7 +347,8 @@ mappings_of_an_imported_storage_need_the_storage_imported(ProviderSelector) ->
     lists:foreach(fun({Path, Mapping}) ->
         panel_test_rest:assert_refused(
             ?ERR_ON_NODES(
-                ?ERR_REQUIRES_IMPORTED_STORAGE(StorageId), hostnames(ProviderSelector)
+                ?ERR_REQUIRES_IMPORTED_STORAGE(StorageId),
+                panel_test_utils:hostnames(ProviderSelector)
             ),
             ask(ProviderSelector, put, StorageId, local_feed(Path), Mapping)
         )
@@ -377,7 +379,7 @@ local_feed_of_a_storage_with_another_feed_is_not_found(ProviderSelector) ->
 
     lists:foreach(fun(Answer) ->
         panel_test_rest:assert_refused(
-            ?ERR_ON_NODES(?ERROR_NOT_FOUND, hostnames(ProviderSelector)), Answer
+            ?ERR_ON_NODES(?ERROR_NOT_FOUND, panel_test_utils:hostnames(ProviderSelector)), Answer
         )
     end, [
         add_user_mapping(ProviderSelector, StorageId, UserId, 1000, 2000),
@@ -519,14 +521,9 @@ mapping(ProviderSelector, StorageId, PathInLuma, Given) ->
 %% @private
 assert_not_found(ProviderSelector, StorageId, PathInLuma) ->
     panel_test_rest:assert_refused(
-        ?ERR_ON_NODES(?ERROR_NOT_FOUND, hostnames(ProviderSelector)),
+        ?ERR_ON_NODES(?ERROR_NOT_FOUND, panel_test_utils:hostnames(ProviderSelector)),
         ask(ProviderSelector, get, StorageId, PathInLuma)
     ).
-
-
-%% @private
-hostnames(ProviderSelector) ->
-    space_test_utils:provider_hostnames(ProviderSelector).
 
 
 %% @private
