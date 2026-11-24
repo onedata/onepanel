@@ -7,8 +7,10 @@
 %%%-------------------------------------------------------------------
 %%% @doc
 %%% Tests of what the REST API needs a deployment for: who a request is taken
-%%% for by its credentials, on the panel's own listener and through the proxy
-%%% of the worker. Each case runs against the Onezone and the Oneprovider panel.
+%%% for by its credentials, on the panel's own listener, and what the proxy of
+%%% the worker passes on to the panel with root's passphrase: the method, the
+%%% query string, the body and the answer. Each case runs against the Onezone
+%%% and the Oneprovider panel.
 %%% @end
 %%%-------------------------------------------------------------------
 -module(api_authentication_test_SUITE).
@@ -37,7 +39,9 @@
     invalid_token_is_refused/1,
     request_without_credentials_is_taken_for_a_guest/1,
     peer_authenticates_with_an_invite_token/1,
-    request_through_the_proxy_of_the_worker_reaches_the_panel/1
+    request_through_the_proxy_of_the_worker_reaches_the_panel/1,
+    change_through_the_proxy_of_the_worker_reaches_the_panel/1,
+    query_through_the_proxy_of_the_worker_reaches_the_panel/1
 ]).
 
 all() -> [
@@ -52,10 +56,13 @@ all() -> [
     invalid_token_is_refused,
     request_without_credentials_is_taken_for_a_guest,
     peer_authenticates_with_an_invite_token,
-    request_through_the_proxy_of_the_worker_reaches_the_panel
+    request_through_the_proxy_of_the_worker_reaches_the_panel,
+    change_through_the_proxy_of_the_worker_reaches_the_panel,
+    query_through_the_proxy_of_the_worker_reaches_the_panel
 ].
 
--define(PANELS, [zone, krakow]).
+-define(PROVIDER_SELECTOR, krakow).
+-define(PANELS, [zone, ?PROVIDER_SELECTOR]).
 
 %% An endpoint for any member of the cluster, answered by the panel alone.
 -define(MEMBER_ENDPOINT, <<"/hosts">>).
@@ -65,6 +72,14 @@ all() -> [
 -define(PEER_ENDPOINT, <<"/cookie">>).
 %% An endpoint that needs the update privilege and changes nothing of the cluster.
 -define(INVITE_TOKENS_ENDPOINT, <<"/invite_tokens">>).
+%% The markers of the deployment's progress, which root may change.
+-define(PROGRESS_PATH, <<"/progress">>).
+%% A DNS check, answered from a cache unless the query asks for a new one.
+-define(DNS_CHECK_PATH, <<"/dns_check">>).
+%% The time of a DNS check is given to the second.
+-define(DNS_CHECK_TIME_RESOLUTION, timer:seconds(1)).
+%% The Onezone of a Oneprovider, or the one that a registration token names.
+-define(ONEZONE_INFO_PATH, <<"/provider/onezone_info">>).
 
 
 %%%===================================================================
@@ -224,12 +239,58 @@ peer_authenticates_with_an_invite_token(_Config) ->
     end).
 
 
+%% The worker passes the panel's answer back whole: its code and its body.
 request_through_the_proxy_of_the_worker_reaches_the_panel(_Config) ->
     foreach_panel(fun(Panel) ->
-        ?assertMatch(
-            {Panel, {ok, ?HTTP_200_OK, _, _}},
-            {Panel, panel_test_rest:get(Panel, ?MEMBER_ENDPOINT, #{auth => root, proxy => true})}
+        Proxied = panel_test_rest:get(Panel, ?MEMBER_ENDPOINT, #{auth => root, proxy => true}),
+        ?assertEqual(
+            {Panel, {?HTTP_200_OK, cluster_management_test_utils:get_all_hosts(Panel)}},
+            {Panel, panel_test_rest:code_and_body(Proxied)}
         )
+    end).
+
+
+%% A write through the proxy reaches the panel with its method and its body;
+%% the change is read and undone on the panel's own listener.
+change_through_the_proxy_of_the_worker_reaches_the_panel(_Config) ->
+    foreach_panel(fun(Panel) ->
+        Progress = #{<<"dnsCheck">> := Checked} = progress(Panel),
+        try
+            ?assertMatch(
+                {Panel, {ok, ?HTTP_204_NO_CONTENT, _, _}},
+                {Panel, panel_test_rest:patch(Panel, ?PROGRESS_PATH, #{
+                    auth => root, proxy => true, json => #{<<"dnsCheck">> => not Checked}
+                })}
+            ),
+            ?assertEqual(
+                {Panel, Progress#{<<"dnsCheck">> => not Checked}}, {Panel, progress(Panel)}
+            )
+        after
+            panel_test_rest:patch(Panel, ?PROGRESS_PATH, #{
+                auth => root, json => #{<<"dnsCheck">> => Checked}
+            })
+        end
+    end).
+
+
+%% A query string through the proxy reaches the panel's input. A token that
+%% can't be read is refused; without the query, the registered Oneprovider
+%% would describe its Onezone. A forced DNS check is a new one; without the
+%% query, the cached one would come back.
+query_through_the_proxy_of_the_worker_reaches_the_panel(_Config) ->
+    panel_test_rest:assert_refused(
+        ?ERR_BAD_VALUE_TOKEN(<<"token">>, ?ERR_BAD_TOKEN),
+        panel_test_rest:get(
+            ?PROVIDER_SELECTOR, <<?ONEZONE_INFO_PATH/binary, "?token=notAToken">>,
+            #{auth => root, proxy => true}
+        )
+    ),
+
+    foreach_panel(fun(Panel) ->
+        Cached = time_of_dns_check(Panel, ?DNS_CHECK_PATH, false),
+        timer:sleep(?DNS_CHECK_TIME_RESOLUTION),
+        Forced = time_of_dns_check(Panel, <<?DNS_CHECK_PATH/binary, "?forceCheck=true">>, true),
+        ?assertNotEqual({Panel, Cached}, {Panel, Forced})
     end).
 
 
@@ -261,6 +322,22 @@ foreach_panel(Fun) ->
 %% @private
 panel_node(Panel) ->
     hd(panel_test_utils:get_panel_nodes(Panel)).
+
+
+%% @private
+%% The markers of the deployment's progress, read on the panel's own listener.
+progress(Panel) ->
+    {ok, ?HTTP_200_OK, _, Progress} = panel_test_rest:get(Panel, ?PROGRESS_PATH, #{auth => root}),
+    Progress.
+
+
+%% @private
+time_of_dns_check(Panel, Path, Proxy) ->
+    {Panel, {ok, _, _, #{<<"timestamp">> := Time}}} = ?assertMatch(
+        {Panel, {ok, ?HTTP_200_OK, _, #{<<"timestamp">> := _}}},
+        {Panel, panel_test_rest:get(Panel, Path, #{auth => root, proxy => Proxy})}
+    ),
+    Time.
 
 
 %% @private
