@@ -456,23 +456,31 @@ markers_that_are_not_modifiable_are_left_alone() ->
 
 
 dns_check_is_returned_as_json() ->
-    executor_returns(step_done(worker(), dns_check, dns_check, get, ?DNS_CHECK_RESULT)),
+    middleware_test_executor:returns(middleware_test_executor:step_done(
+        worker(), dns_check, {dns_check, get}, [{"host1", ?DNS_CHECK_RESULT}]
+    )),
     ?assertEqual(
         ?DNS_CHECK_JSON,
         middleware_test_utils:json_body(middleware_test_utils:get(<<"/dns_check">>, ?MEMBER))
     ),
-    ?assertEqual([worker(), dns_check, #{force_check => false}], executed_action()).
+    ?assertEqual(
+        [worker(), dns_check, #{force_check => false}], middleware_test_executor:executed_action()
+    ).
 
 
 dns_check_is_forced_on_request() ->
-    executor_returns(step_done(worker(), dns_check, dns_check, get, ?DNS_CHECK_RESULT)),
+    middleware_test_executor:returns(middleware_test_executor:step_done(
+        worker(), dns_check, {dns_check, get}, [{"host1", ?DNS_CHECK_RESULT}]
+    )),
     ?assertMatch(
         {ok, #rest_resp{code = ?HTTP_200_OK}},
         middleware_test_utils:request(
             'GET', <<"/dns_check">>, ?MEMBER, #{<<"forceCheck">> => <<"true">>}
         )
     ),
-    ?assertEqual([worker(), dns_check, #{force_check => true}], executed_action()).
+    ?assertEqual(
+        [worker(), dns_check, #{force_check => true}], middleware_test_executor:executed_action()
+    ).
 
 
 dns_is_not_checked_before_the_cluster_is_deployed() ->
@@ -482,7 +490,9 @@ dns_is_not_checked_before_the_cluster_is_deployed() ->
 
 
 failed_dns_check_is_reported_with_its_host() ->
-    executor_returns(step_failed(worker(), dns_check, dns_check, get, ?ERROR_TIMEOUT)),
+    middleware_test_executor:returns(middleware_test_executor:step_failed(
+        worker(), dns_check, {dns_check, get}, [{"host1", ?ERROR_TIMEOUT}]
+    )),
     ?assertEqual(
         ?ERR_ON_NODES(?ERROR_TIMEOUT, [<<"host1">>]),
         middleware_test_utils:get(<<"/dns_check">>, ?MEMBER)
@@ -490,8 +500,9 @@ failed_dns_check_is_reported_with_its_host() ->
 
 
 dns_check_configuration_is_returned() ->
-    executor_returns(step_done(
-        worker(), get_dns_check_configuration, dns_check, get_configuration, ?DNS_CONFIGURATION
+    middleware_test_executor:returns(middleware_test_executor:step_done(
+        worker(), get_dns_check_configuration, {dns_check, get_configuration},
+        [{"host1", ?DNS_CONFIGURATION}]
     )),
     ?assertEqual(
         #{
@@ -501,7 +512,9 @@ dns_check_configuration_is_returned() ->
         },
         middleware_test_utils:json_body(middleware_test_utils:get(?DNS_CONFIGURATION_PATH, ?MEMBER))
     ),
-    ?assertEqual([worker(), get_dns_check_configuration, #{}], executed_action()).
+    ?assertEqual(
+        [worker(), get_dns_check_configuration, #{}], middleware_test_executor:executed_action()
+    ).
 
 
 %% The built-in DNS server is switched in a Onezone only: the API's
@@ -514,7 +527,9 @@ dns_check_configuration_is_changed() ->
         oneprovider ->
             {#{}, #{}}
     end,
-    executor_returns(step_done(worker(), configure_dns_check, ok)),
+    middleware_test_executor:returns(
+        middleware_test_executor:step_done(worker(), configure_dns_check, [{"host1", ok}])
+    ),
     ?assertEqual(
         ok,
         middleware_test_utils:patch(?DNS_CONFIGURATION_PATH, ?ADMIN, Body#{
@@ -526,12 +541,14 @@ dns_check_configuration_is_changed() ->
         [worker(), configure_dns_check, Ctx#{
             dns_servers => [{8, 8, 8, 8}, {8, 8, 4, 4}], dns_check_acknowledged => true
         }],
-        executed_action()
+        middleware_test_executor:executed_action()
     ).
 
 
 only_the_dns_settings_given_are_changed() ->
-    executor_returns(step_done(worker(), configure_dns_check, ok)),
+    middleware_test_executor:returns(
+        middleware_test_executor:step_done(worker(), configure_dns_check, [{"host1", ok}])
+    ),
     ?assertEqual(
         ok,
         middleware_test_utils:patch(?DNS_CONFIGURATION_PATH, ?ADMIN, #{
@@ -539,12 +556,15 @@ only_the_dns_settings_given_are_changed() ->
         })
     ),
     ?assertEqual(
-        [worker(), configure_dns_check, #{dns_check_acknowledged => false}], executed_action()
+        [worker(), configure_dns_check, #{dns_check_acknowledged => false}],
+        middleware_test_executor:executed_action()
     ).
 
 
 web_certificate_is_described() ->
-    executor_returns(step_done(?SERVICE_LE, get_details, ?WEB_CERT)),
+    middleware_test_executor:returns(
+        middleware_test_executor:step_done(?SERVICE_LE, get_details, [{"host1", ?WEB_CERT}])
+    ),
     ?assertEqual(
         #{
             <<"letsEncrypt">> => true,
@@ -554,7 +574,7 @@ web_certificate_is_described() ->
         },
         middleware_test_utils:json_body(middleware_test_utils:get(<<"/web_cert">>, ?MEMBER))
     ),
-    ?assertEqual([?SERVICE_LE, get_details, #{}], executed_action()).
+    ?assertEqual([?SERVICE_LE, get_details, #{}], middleware_test_executor:executed_action()).
 
 
 web_certificate_is_not_described_without_its_service() ->
@@ -565,13 +585,16 @@ web_certificate_is_not_described_without_its_service() ->
 
 lets_encrypt_is_switched() ->
     lists:foreach(fun(Enabled) ->
-        executor_returns(step_done(?SERVICE_LE, update, ok)),
+        middleware_test_executor:returns(
+            middleware_test_executor:step_done(?SERVICE_LE, update, [{"host1", ok}])
+        ),
         ?assertEqual(
             ok,
             middleware_test_utils:patch(<<"/web_cert">>, ?ADMIN, #{<<"letsEncrypt">> => Enabled})
         ),
         ?assertEqual(
-            [?SERVICE_LE, update, #{letsencrypt_enabled => Enabled}], executed_action()
+            [?SERVICE_LE, update, #{letsencrypt_enabled => Enabled}],
+            middleware_test_executor:executed_action()
         ),
         meck:reset(service)
     end, [true, false]).
@@ -590,7 +613,7 @@ every_other_endpoint_is_served_while_the_services_are_down() ->
         middleware_test_utils:in_cluster(ClusterType),
         middleware_test_utils:services_are_down(),
         executor_answers_every_action(),
-        task_has([#action_end{service = ?SERVICE_PANEL, action = deploy, result = ok}], 0),
+        task_has(middleware_test_executor:action_done(?SERVICE_PANEL, deploy), 0),
         % the passphrases of a body that the spec accepts are neither the current one nor
         % long enough
         middleware_test_utils:mock_process(?SET_PASSPHRASE_HANDLER, ok),
@@ -605,9 +628,9 @@ unknown_task_is_not_found() ->
 
 finished_task_lists_its_steps() ->
     task_has(
-        step(module1, function1) ++ step(module2, function2) ++ [
-            #action_end{service = ?SERVICE_PANEL, action = deploy, result = ok}
-        ],
+        middleware_test_executor:steps({module1, function1}, {[{"host1", ok}], []})
+        ++ middleware_test_executor:steps({module2, function2}, {[{"host1", ok}], []})
+        ++ middleware_test_executor:action_done(?SERVICE_PANEL, deploy),
         2
     ),
     ?assertEqual(
@@ -621,7 +644,7 @@ finished_task_lists_its_steps() ->
 
 
 running_task_lists_the_steps_done() ->
-    task_has(step(module1, function1), 2),
+    task_has(middleware_test_executor:steps({module1, function1}, {[{"host1", ok}], []}), 2),
     ?assertEqual(
         #{
             <<"status">> => <<"running">>,
@@ -636,8 +659,10 @@ running_task_lists_the_steps_done() ->
 %% successfully, the panel those begun.
 failed_task_tells_its_error() ->
     task_has(
-        step(module1, function1)
-        ++ step_failed(?SERVICE_PANEL, deploy, module2, function2, ?ERROR_TIMEOUT),
+        middleware_test_executor:steps({module1, function1}, {[{"host1", ok}], []})
+        ++ middleware_test_executor:step_failed(
+            ?SERVICE_PANEL, deploy, {module2, function2}, [{"host1", ?ERROR_TIMEOUT}]
+        ),
         2
     ),
     ?assertMatch(
@@ -657,9 +682,9 @@ failed_task_tells_its_error() ->
 %% gave it.
 task_tells_the_error_of_the_client_before_that_of_the_server() ->
     task_has(
-        step_failed_on_hosts(?SERVICE_PANEL, deploy, module1, function1, [
-            {'onepanel@host1', ?ERR_INTERNAL_SERVER_ERROR(undefined)},
-            {'onepanel@host2', ?ERR_MALFORMED_DATA}
+        middleware_test_executor:step_failed(?SERVICE_PANEL, deploy, {module1, function1}, [
+            {"host1", ?ERR_INTERNAL_SERVER_ERROR(undefined)},
+            {"host2", ?ERR_MALFORMED_DATA}
         ]),
         1
     ),
@@ -733,7 +758,7 @@ reset() ->
     meck:reset(?MOCKED_MODULES),
     middleware_test_utils:process_runs(Handlers),
 
-    meck:expect(service, apply_sync, fun(_, _, _) -> error(action_not_announced) end),
+    middleware_test_executor:fails_unannounced(),
     meck:expect(service, exists, fun(?SERVICE_LE) -> true end),
     meck:expect(service, exists_task, fun(_TaskId) -> false end),
     meck:expect(service, get_results, fun(_TaskId) -> error(task_not_announced) end),
@@ -846,69 +871,21 @@ task_has(Results, StepsCount) ->
 
 
 %% @private
-executor_returns(Results) ->
-    meck:expect(service, apply_sync, fun(_Service, _Action, _Ctx) -> Results end).
-
-
-%% @private
 executor_answers_every_action() ->
     meck:expect(service, apply_sync, fun
         (Service, dns_check, _Ctx) ->
-            step_done(Service, dns_check, dns_check, get, ?DNS_CHECK_RESULT);
+            middleware_test_executor:step_done(
+                Service, dns_check, {dns_check, get}, [{"host1", ?DNS_CHECK_RESULT}]
+            );
         (Service, get_dns_check_configuration = Action, _Ctx) ->
-            step_done(Service, Action, dns_check, get_configuration, ?DNS_CONFIGURATION);
+            middleware_test_executor:step_done(
+                Service, Action, {dns_check, get_configuration}, [{"host1", ?DNS_CONFIGURATION}]
+            );
         (Service, get_details, _Ctx) ->
-            step_done(Service, get_details, ?WEB_CERT);
+            middleware_test_executor:step_done(Service, get_details, [{"host1", ?WEB_CERT}]);
         (Service, Action, _Ctx) ->
-            step_done(Service, Action, ok)
+            middleware_test_executor:step_done(Service, Action, [{"host1", ok}])
     end).
-
-
-%% @private
-executed_action() ->
-    [meck:capture(first, service, apply_sync, ['_', '_', '_'], N) || N <- [1, 2, 3]].
-
-
-%% @private
-%% What the executor returns for an action of one step, named as the action
-%% and run in the main module of the service: the result of the step on the
-%% host of the test.
-step_done(Service, Action, Result) ->
-    step_done(Service, Action, service:get_module(Service), Action, Result).
-
-
-%% @private
-step_done(Service, Action, Module, Function, Result) ->
-    step(Module, Function, {[{'onepanel@host1', Result}], []})
-    ++ [#action_end{service = Service, action = Action, result = ok}].
-
-
-%% @private
-%% As step_done/5, for a step that failed on the host of the test.
-step_failed(Service, Action, Module, Function, Error) ->
-    step_failed_on_hosts(Service, Action, Module, Function, [{'onepanel@host1', Error}]).
-
-
-%% @private
-%% As step_failed/5, for a step that failed on each of the nodes with its error.
-step_failed_on_hosts(Service, Action, Module, Function, NodesErrors) ->
-    BadResults = {[], NodesErrors},
-    step(Module, Function, BadResults) ++ [#action_end{
-        service = Service, action = Action, result = {error, {Module, Function, BadResults}}
-    }].
-
-
-%% @private
-step(Module, Function) ->
-    step(Module, Function, {[{'onepanel@host1', ok}], []}).
-
-
-%% @private
-step(Module, Function, GoodBadResults) ->
-    [
-        #step_begin{module = Module, function = Function},
-        #step_end{module = Module, function = Function, good_bad_results = GoodBadResults}
-    ].
 
 
 %% @private

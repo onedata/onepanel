@@ -16,7 +16,6 @@
 
 -include("middleware_test.hrl").
 -include("names.hrl").
--include("service.hrl").
 
 -define(CONFIGURATION_HANDLER, space_auto_cleaning_configuration_get_middleware_handler).
 -define(CONFIGURE_HANDLER, space_auto_cleaning_configuration_update_middleware_handler).
@@ -217,11 +216,6 @@ start_cleaning() ->
 %% What the executor returns for the start of a cleaning whose one step gave
 %% the result on the host of the test.
 executor_answers_the_start_with(Result) ->
-    meck:expect(service, apply_sync, fun(?SERVICE_OP, start_auto_cleaning, _Ctx) -> [
-        #step_begin{module = service_oneprovider, function = start_auto_cleaning},
-        #step_end{
-            module = service_oneprovider, function = start_auto_cleaning,
-            good_bad_results = {[{'onepanel@host1', Result}], []}
-        },
-        #action_end{service = ?SERVICE_OP, action = start_auto_cleaning, result = ok}
-    ] end).
+    meck:expect(service, apply_sync, fun(?SERVICE_OP, start_auto_cleaning, _Ctx) ->
+        middleware_test_executor:step_done(?SERVICE_OP, start_auto_cleaning, [{"host1", Result}])
+    end).

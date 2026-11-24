@@ -15,7 +15,6 @@
 -author("Bartosz Walkowicz").
 
 -include("middleware_test.hrl").
--include("service.hrl").
 
 %% Each cluster type with its main service and the path of its hosts' IPs.
 -define(CLUSTERS, [
@@ -89,20 +88,24 @@ host_is_added() ->
     [{middleware_test_utils:title("host added", ClusterType), fun() ->
         middleware_test_utils:in_cluster(ClusterType),
         Added = #{hostname => <<"host3">>},
-        executor_returns(step_done(?SERVICE_PANEL, extend_cluster, [{"host1", Added}])),
+        middleware_test_executor:returns(middleware_test_executor:step_done(
+            ?SERVICE_PANEL, extend_cluster, [{"host1", Added}]
+        )),
         ?assertEqual(
             {ok, #rest_resp{code = ?HTTP_200_OK, body = Added}},
             add_host(<<"host3.example.com">>)
         ),
         ?assertEqual(
             [?SERVICE_PANEL, extend_cluster, #{address => <<"host3.example.com">>}],
-            executed_action()
+            middleware_test_executor:executed_action()
         )
     end} || {ClusterType, _MainService, _IpsPath} <- ?CLUSTERS].
 
 
 failed_addition_is_reported_with_its_host() ->
-    executor_returns(step_failed(?SERVICE_PANEL, extend_cluster, [{"host1", ?ERROR_TIMEOUT}])),
+    middleware_test_executor:returns(middleware_test_executor:step_failed(
+        ?SERVICE_PANEL, extend_cluster, [{"host1", ?ERROR_TIMEOUT}]
+    )),
     ?assertEqual(
         ?ERR_ON_NODES(?ERROR_TIMEOUT, [<<"host1">>]), add_host(<<"host3.example.com">>)
     ).
@@ -112,10 +115,13 @@ failed_addition_is_reported_with_its_host() ->
 host_is_removed() ->
     [{middleware_test_utils:title("host removed", ClusterType), fun() ->
         middleware_test_utils:in_cluster(ClusterType),
-        executor_returns(step_done(?SERVICE_PANEL, leave_cluster, [{"host2", ok}])),
+        middleware_test_executor:returns(middleware_test_executor:step_done(
+            ?SERVICE_PANEL, leave_cluster, [{"host2", ok}]
+        )),
         ?assertEqual(ok, middleware_test_utils:delete(<<"/hosts/host2">>, ?ADMIN)),
         ?assertEqual(
-            [?SERVICE_PANEL, leave_cluster, #{hosts => ["host2"]}], executed_action()
+            [?SERVICE_PANEL, leave_cluster, #{hosts => ["host2"]}],
+            middleware_test_executor:executed_action()
         )
     end} || {ClusterType, _MainService, _IpsPath} <- ?CLUSTERS].
 
@@ -146,13 +152,15 @@ guest_joins_a_free_node_to_the_cluster_of_the_token() ->
     [{middleware_test_utils:title("free node joined", ClusterType), fun() ->
         middleware_test_utils:in_cluster(ClusterType),
         node_is_free(),
-        executor_returns(step_done(?SERVICE_PANEL, join_cluster, [{"host1", ok}])),
+        middleware_test_executor:returns(middleware_test_executor:step_done(
+            ?SERVICE_PANEL, join_cluster, [{"host1", ok}]
+        )),
         ?assertEqual(ok, join_cluster(?GUEST_CLIENT)),
         ?assertEqual(
             [?SERVICE_PANEL, join_cluster, #{
                 invite_token => ?JOIN_TOKEN, cluster_host => "host5"
             }],
-            executed_action()
+            middleware_test_executor:executed_action()
         )
     end} || {ClusterType, _MainService, _IpsPath} <- ?CLUSTERS].
 
@@ -188,12 +196,16 @@ invalid_invite_token_is_refused() ->
 ips_of_the_hosts_are_returned() ->
     [{middleware_test_utils:title("IPs of the hosts", IpsPath), fun() ->
         middleware_test_utils:in_cluster(ClusterType),
-        executor_returns(step_done(MainService, format_cluster_ips, [{"host1", ?CLUSTER_IPS}])),
+        middleware_test_executor:returns(middleware_test_executor:step_done(
+            MainService, format_cluster_ips, [{"host1", ?CLUSTER_IPS}]
+        )),
         ?assertEqual(
             {ok, #rest_resp{code = ?HTTP_200_OK, body = ?CLUSTER_IPS}},
             middleware_test_utils:get(IpsPath, ?MEMBER)
         ),
-        ?assertEqual([MainService, format_cluster_ips, #{}], executed_action())
+        ?assertEqual(
+            [MainService, format_cluster_ips, #{}], middleware_test_executor:executed_action()
+        )
     end} || {ClusterType, MainService, IpsPath} <- ?CLUSTERS].
 
 
@@ -201,7 +213,9 @@ ips_of_the_hosts_are_returned() ->
 ips_of_the_hosts_are_set() ->
     [{middleware_test_utils:title("IPs of the hosts set", IpsPath), fun() ->
         middleware_test_utils:in_cluster(ClusterType),
-        executor_returns(step_done(MainService, set_cluster_ips, [{"host1", ok}])),
+        middleware_test_executor:returns(middleware_test_executor:step_done(
+            MainService, set_cluster_ips, [{"host1", ok}]
+        )),
         ?assertEqual(
             ok,
             middleware_test_utils:patch(IpsPath, ?ADMIN, #{<<"hosts">> => #{
@@ -212,7 +226,7 @@ ips_of_the_hosts_are_set() ->
             [MainService, set_cluster_ips, #{cluster_ips => #{
                 "host1" => <<"10.0.0.1">>, "host2" => <<"10.0.0.2">>
             }}],
-            executed_action()
+            middleware_test_executor:executed_action()
         )
     end} || {ClusterType, MainService, IpsPath} <- ?CLUSTERS].
 
@@ -262,7 +276,7 @@ reset() ->
     meck:expect(service_onepanel, is_host_used, fun(_Host) -> false end),
     meck:expect(service_onepanel, available_for_clustering, fun() -> false end),
     meck:expect(invite_tokens, get_cluster_host, fun(_Token) -> "host5" end),
-    meck:expect(service, apply_sync, fun(_, _, _) -> error(action_not_announced) end).
+    middleware_test_executor:fails_unannounced().
 
 
 %% @private
@@ -271,59 +285,19 @@ node_is_free() ->
 
 
 %% @private
-executor_returns(Results) ->
-    meck:expect(service, apply_sync, fun(_Service, _Action, _Ctx) -> Results end).
-
-
-%% @private
 executor_answers_every_action() ->
     meck:expect(service, apply_sync, fun
         (Service, extend_cluster, _Ctx) ->
-            step_done(Service, extend_cluster, [{"host1", #{hostname => <<"host3">>}}]);
+            middleware_test_executor:step_done(
+                Service, extend_cluster, [{"host1", #{hostname => <<"host3">>}}]
+            );
         (Service, format_cluster_ips, _Ctx) ->
-            step_done(Service, format_cluster_ips, [{"host1", ?CLUSTER_IPS}]);
+            middleware_test_executor:step_done(
+                Service, format_cluster_ips, [{"host1", ?CLUSTER_IPS}]
+            );
         (Service, Action, _Ctx) ->
-            step_done(Service, Action, [{"host1", ok}])
+            middleware_test_executor:step_done(Service, Action, [{"host1", ok}])
     end).
-
-
-%% @private
-%% What the executor returns for an action of one step: the result of the
-%% step on each host.
-step_done(Service, Action, HostsResults) ->
-    Module = service:get_module(Service),
-    [
-        #step_begin{module = Module, function = Action},
-        #step_end{
-            module = Module, function = Action,
-            good_bad_results = {on_nodes(HostsResults), []}
-        },
-        #action_end{service = Service, action = Action, result = ok}
-    ].
-
-
-%% @private
-%% As step_done/3, for a step that failed on each of the hosts given.
-step_failed(Service, Action, HostsErrors) ->
-    Module = service:get_module(Service),
-    BadResults = {[], on_nodes(HostsErrors)},
-    [
-        #step_begin{module = Module, function = Action},
-        #step_end{module = Module, function = Action, good_bad_results = BadResults},
-        #action_end{
-            service = Service, action = Action, result = {error, {Module, Action, BadResults}}
-        }
-    ].
-
-
-%% @private
-on_nodes(HostsResults) ->
-    [{list_to_atom("onepanel@" ++ Host), Result} || {Host, Result} <- HostsResults].
-
-
-%% @private
-executed_action() ->
-    [meck:capture(first, service, apply_sync, ['_', '_', '_'], N) || N <- [1, 2, 3]].
 
 
 %% @private

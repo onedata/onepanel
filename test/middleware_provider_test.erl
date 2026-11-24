@@ -21,7 +21,6 @@
 -include("modules/errors.hrl").
 -include("modules/models.hrl").
 -include("names.hrl").
--include("service.hrl").
 
 -define(DEPLOY_HANDLER, provider_cluster_create_middleware_handler).
 
@@ -225,7 +224,7 @@ provider_test_() ->
 %% delegation of a subdomain differ, so that one flag taken for the other shows.
 deployment_is_started_with_the_whole_configuration() ->
     cluster_is_not_deployed(),
-    task_is_started(),
+    middleware_test_executor:starts_task(),
     ?assertEqual(
         ?TASK_STARTED,
         middleware_test_utils:post(?CONFIGURATION_PATH, ?ADMIN, #{
@@ -307,13 +306,13 @@ deployment_is_started_with_the_whole_configuration() ->
                 oneprovider_geo_longitude => 19.5
             }
         }],
-        started_action()
+        middleware_test_executor:started_action()
     ).
 
 
 deployment_of_the_least_configuration_gets_the_defaults() ->
     cluster_is_not_deployed(),
-    task_is_started(),
+    middleware_test_executor:starts_task(),
     ?assertEqual(
         ?TASK_STARTED, middleware_test_utils:post(?CONFIGURATION_PATH, ?ADMIN, ?MINIMAL_DEPLOYMENT)
     ),
@@ -337,20 +336,21 @@ deployment_of_the_least_configuration_gets_the_defaults() ->
                 deploy_ones3 => false
             }
         }],
-        started_action()
+        middleware_test_executor:started_action()
     ).
 
 
 storages_of_a_deployment_go_with_the_hosts_of_the_workers() ->
     cluster_is_not_deployed(),
-    task_is_started(),
+    middleware_test_executor:starts_task(),
     #{<<"cluster">> := Cluster} = ?MINIMAL_DEPLOYMENT,
     middleware_test_utils:post(?CONFIGURATION_PATH, ?ADMIN, #{<<"cluster">> => Cluster#{
         <<"storages">> => #{
             <<"storage1">> => #{<<"type">> => <<"posix">>, <<"mountPoint">> => <<"/mnt/st1">>}
         }
     }}),
-    [_Service, _Action, #{cluster := #{storages := Storages}}] = started_action(),
+    [_Service, _Action, #{cluster := #{storages := Storages}}] =
+        middleware_test_executor:started_action(),
     ?assertMatch(
         #{
             hosts := ["node1"],
@@ -363,7 +363,7 @@ storages_of_a_deployment_go_with_the_hosts_of_the_workers() ->
 
 deployment_with_an_unknown_node_is_refused() ->
     cluster_is_not_deployed(),
-    task_is_started(),
+    middleware_test_executor:starts_task(),
     #{<<"cluster">> := Cluster} = ?MINIMAL_DEPLOYMENT,
     ?assertEqual(
         ?ERR_BAD_VALUE_LIST_NOT_ALLOWED(<<"cluster.workers.nodes">>, [<<"n1">>, <<"n2">>]),
@@ -375,7 +375,7 @@ deployment_with_an_unknown_node_is_refused() ->
 
 
 deployed_cluster_is_not_deployed_again() ->
-    task_is_started(),
+    middleware_test_executor:starts_task(),
     ?assertEqual(
         ?ERROR_ALREADY_EXISTS,
         middleware_test_utils:post(?CONFIGURATION_PATH, ?ADMIN, ?MINIMAL_DEPLOYMENT)
@@ -447,7 +447,7 @@ cluster_configuration_is_not_returned_before_the_cluster_is_deployed() ->
 
 registration_is_started_with_the_whole_request() ->
     provider_is_not_registered(),
-    executor_returns(action_done(?SERVICE_OP, register)),
+    middleware_test_executor:returns(middleware_test_executor:action_done(?SERVICE_OP, register)),
     ?assertEqual(
         ok,
         middleware_test_utils:post(?DETAILS_PATH, ?ROOT_CLIENT, #{
@@ -476,14 +476,14 @@ registration_is_started_with_the_whole_request() ->
             oneprovider_geo_latitude => 50.0,
             oneprovider_geo_longitude => 19.5
         }],
-        executed_action()
+        middleware_test_executor:executed_action()
     ).
 
 
 %% The way the token is given has a default, so the action always gets it.
 registration_gets_only_what_the_request_has() ->
     provider_is_not_registered(),
-    executor_returns(action_done(?SERVICE_OP, register)),
+    middleware_test_executor:returns(middleware_test_executor:action_done(?SERVICE_OP, register)),
     ?assertEqual(ok, middleware_test_utils:post(?DETAILS_PATH, ?ROOT_CLIENT, ?REGISTRATION)),
     ?assertEqual(
         [?SERVICE_OP, register, #{
@@ -492,7 +492,7 @@ registration_gets_only_what_the_request_has() ->
             oneprovider_subdomain_delegation => false,
             oneprovider_admin_email => ?ADMIN_EMAIL
         }],
-        executed_action()
+        middleware_test_executor:executed_action()
     ).
 
 
@@ -506,8 +506,8 @@ registered_provider_is_not_registered_again() ->
 
 failed_registration_is_reported_with_its_host() ->
     provider_is_not_registered(),
-    executor_returns(step_failed(
-        ?SERVICE_OP, register, service_oneprovider, register, ?ERROR_TIMEOUT
+    middleware_test_executor:returns(middleware_test_executor:step_failed(
+        ?SERVICE_OP, register, [{"host1", ?ERROR_TIMEOUT}]
     )),
     ?assertEqual(
         ?ERR_ON_NODES(?ERROR_TIMEOUT, [<<"host1">>]),
@@ -517,7 +517,7 @@ failed_registration_is_reported_with_its_host() ->
 
 provider_without_workers_is_not_registered() ->
     services_are(maps:remove(?SERVICE_OPW, ?SERVICES)),
-    executor_returns(action_done(?SERVICE_OP, register)),
+    middleware_test_executor:returns(middleware_test_executor:action_done(?SERVICE_OP, register)),
     ?assertEqual(ok, middleware_test_utils:post(?DETAILS_PATH, ?ROOT_CLIENT, ?REGISTRATION)),
     ?assertEqual(0, meck:num_calls(op_worker_rpc, is_registered, '_')).
 
@@ -530,7 +530,7 @@ registration_is_remembered_when_the_worker_does_not_answer() ->
     ),
 
     services_are((?SERVICES)#{?SERVICE_OP => {[], maps:remove(registered, ?PROVIDER_CTX)}}),
-    executor_returns(action_done(?SERVICE_OP, register)),
+    middleware_test_executor:returns(middleware_test_executor:action_done(?SERVICE_OP, register)),
     ?assertEqual(ok, middleware_test_utils:post(?DETAILS_PATH, ?ROOT_CLIENT, ?REGISTRATION)).
 
 
@@ -1032,8 +1032,7 @@ reset() ->
     end, ?CALLS_TO_ANNOUNCE),
     middleware_test_utils:process_runs(Handlers),
 
-    meck:expect(service, apply_sync, fun(_, _, _) -> error(action_not_announced) end),
-    meck:expect(service, apply_async, fun(_, _, _) -> error(action_not_announced) end),
+    middleware_test_executor:fails_unannounced(),
     run_steps_in_place_of_the_executor(),
 
     services_are(?SERVICES),
@@ -1158,45 +1157,6 @@ onezone_answers(Answers) ->
         {Code, Body} = maps:get({Method, Urn}, Answers),
         {ok, Code, #{}, json_utils:encode(Body)}
     end).
-
-
-%% @private
-task_is_started() ->
-    meck:expect(service, apply_async, fun(_Service, _Action, _Ctx) -> ?TASK_ID end).
-
-
-%% @private
-started_action() ->
-    [meck:capture(first, service, apply_async, ['_', '_', '_'], N) || N <- [1, 2, 3]].
-
-
-%% @private
-executor_returns(Results) ->
-    meck:expect(service, apply_sync, fun(_Service, _Action, _Ctx) -> Results end).
-
-
-%% @private
-executed_action() ->
-    [meck:capture(first, service, apply_sync, ['_', '_', '_'], N) || N <- [1, 2, 3]].
-
-
-%% @private
-action_done(Service, Action) ->
-    [#action_end{service = Service, action = Action, result = ok}].
-
-
-%% @private
-%% What the executor returns for an action whose step failed on the host of
-%% the test.
-step_failed(Service, Action, Module, Function, Error) ->
-    BadResults = {[], [{'onepanel@host1', Error}]},
-    [
-        #step_begin{module = Module, function = Function},
-        #step_end{module = Module, function = Function, good_bad_results = BadResults},
-        #action_end{
-            service = Service, action = Action, result = {error, {Module, Function, BadResults}}
-        }
-    ].
 
 
 %% @private

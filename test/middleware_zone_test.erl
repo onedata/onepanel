@@ -372,7 +372,7 @@ configuration_tells_that_the_deployment_is_not_finished() ->
 deployment_is_started_with_the_whole_configuration() ->
     middleware_test_utils:in_cluster(onezone),
     cluster_is_not_deployed(),
-    task_is_started(),
+    middleware_test_executor:starts_task(),
     ?assertEqual(
         ?TASK_STARTED,
         deploy(#{
@@ -451,14 +451,14 @@ deployment_is_started_with_the_whole_configuration() ->
                 dns_check_config => #{built_in_dns_server => false}
             }
         }],
-        started_action()
+        middleware_test_executor:started_action()
     ).
 
 
 deployment_of_the_least_configuration_gets_the_defaults() ->
     middleware_test_utils:in_cluster(onezone),
     cluster_is_not_deployed(),
-    task_is_started(),
+    middleware_test_executor:starts_task(),
     ?assertEqual(?TASK_STARTED, deploy(?LEAST_DEPLOYMENT)),
     ?assertEqual(
         [?SERVICE_OZ, deploy, #{
@@ -476,7 +476,7 @@ deployment_of_the_least_configuration_gets_the_defaults() ->
             },
             onezone => #{name => ?ZONE_NAME, domain => ?ZONE_DOMAIN}
         }],
-        started_action()
+        middleware_test_executor:started_action()
     ).
 
 
@@ -486,7 +486,7 @@ deployment_of_the_least_configuration_gets_the_defaults() ->
 deployment_passes_each_policy_on_under_its_own_name() ->
     middleware_test_utils:in_cluster(onezone),
     cluster_is_not_deployed(),
-    task_is_started(),
+    middleware_test_executor:starts_task(),
     ?assertEqual(?TASK_STARTED, deploy(?LEAST_DEPLOYMENT#{
         <<"onezone">> => #{
             <<"name">> => ?ZONE_NAME,
@@ -499,7 +499,8 @@ deployment_passes_each_policy_on_under_its_own_name() ->
             }
         }
     })),
-    [?SERVICE_OZ, deploy, #{cluster := #{?SERVICE_OZW := WorkerCtx}}] = started_action(),
+    [?SERVICE_OZ, deploy, #{cluster := #{?SERVICE_OZW := WorkerCtx}}] =
+        middleware_test_executor:started_action(),
     ?assertEqual(
         #{
             oneprovider_registration => <<"open">>,
@@ -514,7 +515,7 @@ deployment_passes_each_policy_on_under_its_own_name() ->
 deployment_with_an_unknown_node_is_refused() ->
     middleware_test_utils:in_cluster(onezone),
     cluster_is_not_deployed(),
-    task_is_started(),
+    middleware_test_executor:starts_task(),
     ?assertEqual(
         ?ERR_BAD_VALUE_LIST_NOT_ALLOWED(<<"cluster.workers.nodes">>, [<<"n1">>, <<"n2">>]),
         deploy(?LEAST_DEPLOYMENT#{<<"cluster">> => ?LEAST_CLUSTER#{
@@ -525,14 +526,14 @@ deployment_with_an_unknown_node_is_refused() ->
 
 deployed_onezone_is_not_deployed_again() ->
     middleware_test_utils:in_cluster(onezone),
-    task_is_started(),
+    middleware_test_executor:starts_task(),
     ?assertEqual(?ERROR_ALREADY_EXISTS, deploy(?LEAST_DEPLOYMENT)).
 
 
 deployment_without_the_onezone_is_refused() ->
     middleware_test_utils:in_cluster(onezone),
     cluster_is_not_deployed(),
-    task_is_started(),
+    middleware_test_executor:starts_task(),
     ?assertEqual(
         ?ERR_MISSING_REQUIRED_VALUE(<<"onezone">>), deploy(#{<<"cluster">> => ?LEAST_CLUSTER})
     ).
@@ -717,7 +718,7 @@ configuration_is_returned_while_the_services_are_down() ->
 deployment_is_started_while_the_services_are_down() ->
     middleware_test_utils:in_cluster(onezone),
     cluster_is_not_deployed(),
-    task_is_started(),
+    middleware_test_executor:starts_task(),
     middleware_test_utils:services_are_down(),
     ?assertEqual(?TASK_STARTED, deploy(?LEAST_DEPLOYMENT)).
 
@@ -758,8 +759,7 @@ reset() ->
     middleware_test_utils:reset(Handlers),
     meck:reset(?MOCKED_WITH_PASSTHROUGH ++ ?MOCKED_WHOLE),
     middleware_test_utils:process_runs(Handlers),
-    meck:expect(service, apply_sync, fun(_, _, _) -> error(action_not_announced) end),
-    meck:expect(service, apply_async, fun(_, _, _) -> error(action_not_announced) end),
+    middleware_test_executor:fails_unannounced(),
     run_steps_in_place_of_the_executor(),
 
     onepanel_env:set(onezone_configuration_urn, "/api/v3/onezone/configuration"),
@@ -900,16 +900,6 @@ registration_token(Domain) ->
         persistence = named
     }, <<"secret">>, [])),
     Serialized.
-
-
-%% @private
-task_is_started() ->
-    meck:expect(service, apply_async, fun(_Service, _Action, _Ctx) -> ?TASK_ID end).
-
-
-%% @private
-started_action() ->
-    [meck:capture(first, service, apply_async, ['_', '_', '_'], N) || N <- [1, 2, 3]].
 
 
 %% @private
