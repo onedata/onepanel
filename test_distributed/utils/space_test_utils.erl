@@ -19,6 +19,7 @@
 -export([
     create_space_and_support_token/1,
     create_and_support_space/3, create_and_support_space/4,
+    create_and_support_space_with_owner/4,
     is_supported/2,
     add_imported_storage/1, add_imported_storage/2
 ]).
@@ -34,9 +35,8 @@
 -spec create_space_and_support_token(SpaceName :: binary()) ->
     {SpaceId :: binary(), Token :: binary()}.
 create_space_and_support_token(SpaceName) ->
-    UserId = ozw_test_rpc:create_user(),
-    SpaceId = ozw_test_rpc:create_space(UserId, SpaceName),
-    {SpaceId, ozw_test_rpc:create_space_support_token(UserId, SpaceId)}.
+    {_UserId, SpaceId, Token} = create_space_and_support_token_with_owner(SpaceName),
+    {SpaceId, Token}.
 
 
 -spec create_and_support_space(oct_background:entity_selector(), binary(), integer()) ->
@@ -48,10 +48,27 @@ create_and_support_space(ProviderSelector, StorageId, SupportSize) ->
 -spec create_and_support_space(oct_background:entity_selector(), binary(), integer(), binary()) ->
     SpaceId :: binary().
 create_and_support_space(ProviderSelector, StorageId, SupportSize, SpaceName) ->
-    {SpaceId, Token} = create_space_and_support_token(SpaceName),
+    {_UserId, SpaceId} = create_and_support_space_with_owner(
+        ProviderSelector, StorageId, SupportSize, SpaceName
+    ),
+    SpaceId.
+
+
+%%--------------------------------------------------------------------
+%% @doc
+%% As create_and_support_space/4, and returns the user who created the
+%% space, its owner, too.
+%% @end
+%%--------------------------------------------------------------------
+-spec create_and_support_space_with_owner(
+    oct_background:entity_selector(), binary(), integer(), binary()
+) ->
+    {UserId :: binary(), SpaceId :: binary()}.
+create_and_support_space_with_owner(ProviderSelector, StorageId, SupportSize, SpaceName) ->
+    {UserId, SpaceId, Token} = create_space_and_support_token_with_owner(SpaceName),
     SpaceId = panel_test_rpc:support_space(ProviderSelector, StorageId, Token, SupportSize),
     ?assertEqual(true, is_supported(ProviderSelector, SpaceId), ?ATTEMPTS),
-    SpaceId.
+    {UserId, SpaceId}.
 
 
 -spec is_supported(oct_background:entity_selector(), SpaceId :: binary()) -> boolean().
@@ -82,4 +99,18 @@ add_imported_storage(ProviderSelector, FilesCount) ->
     panel_test_rpc:add_storage(ProviderSelector, #{Name => #{
         <<"type">> => <<"posix">>, <<"mountPoint">> => MountPoint, <<"importedStorage">> => true
     }}).
+
+
+%%%===================================================================
+%%% Internal functions
+%%%===================================================================
+
+
+%% @private
+-spec create_space_and_support_token_with_owner(SpaceName :: binary()) ->
+    {UserId :: binary(), SpaceId :: binary(), Token :: binary()}.
+create_space_and_support_token_with_owner(SpaceName) ->
+    UserId = ozw_test_rpc:create_user(),
+    SpaceId = ozw_test_rpc:create_space(UserId, SpaceName),
+    {UserId, SpaceId, ozw_test_rpc:create_space_support_token(UserId, SpaceId)}.
 

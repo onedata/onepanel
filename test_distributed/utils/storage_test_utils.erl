@@ -258,14 +258,11 @@ check_serves_io(ProviderSelector, StorageId) ->
         #{<<"type">> := Type} when Type == <<"nulldevice">>; Type == <<"http">> ->
             ok;
         _ ->
-            UserId = ozw_test_rpc:create_user(),
             SpaceName = str_utils:rand_hex(10),
-            SpaceId = ozw_test_rpc:create_space(UserId, SpaceName),
-            SupportToken = ozw_test_rpc:create_space_support_token(UserId, SpaceId),
-            SpaceId = panel_test_rpc:support_space(
-                ProviderSelector, StorageId, SupportToken, ?SUPPORT_SIZE
+            {UserId, SpaceId} = space_test_utils:create_and_support_space_with_owner(
+                ProviderSelector, StorageId, ?SUPPORT_SIZE, SpaceName
             ),
-            AccessToken = ozw_test_rpc:create_user_temporary_access_token(zone, UserId),
+            AccessToken = tokens_test_utils:create_access_token(UserId),
             ?assertEqual(
                 SpaceId,
                 opw_test_rpc:get_user_space_by_name(ProviderSelector, SpaceName, AccessToken),
