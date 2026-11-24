@@ -6,9 +6,11 @@
 %%% @end
 %%%-------------------------------------------------------------------
 %%% @doc
-%%% Unit tests of the REST endpoints of a Oneprovider's storages, down to
-%%% the mocked process/1 of their handlers; a modification runs its handler's
-%%% process/1, down to the mocked update of the storage.
+%%% Unit tests of the REST endpoints of a Oneprovider's storages. The
+%%% handlers' process/1 run; a list, a read and a removal go down to the
+%%% mocked calls of op-worker through the steps of service_op_worker, an
+%%% addition stops at the mocked service executor, and a modification at the
+%%% mocked update of op_worker_storage.
 %%% @end
 %%%-------------------------------------------------------------------
 -module(middleware_storage_test).
@@ -16,35 +18,41 @@
 
 -include("middleware_test.hrl").
 -include_lib("ctool/include/http/headers.hrl").
+-include_lib("opw_panel_contracts/include/storage/common.hrl").
+-include_lib("opw_panel_contracts/include/storage/posix.hrl").
+-include_lib("opw_panel_contracts/include/storage/s3.hrl").
 
--define(LIST_HANDLER, storage_list_get_middleware_handler).
--define(ADD_HANDLER, storage_instances_create_middleware_handler).
--define(DETAILS_HANDLER, storage_instance_get_middleware_handler).
--define(MODIFY_HANDLER, storage_instance_update_middleware_handler).
--define(REMOVE_HANDLER, storage_instance_delete_middleware_handler).
--define(HANDLERS, [
-    ?LIST_HANDLER, ?ADD_HANDLER, ?DETAILS_HANDLER, ?MODIFY_HANDLER, ?REMOVE_HANDLER
+%% The routes of storages, as middleware_test_utils:routes_of/1 selects them.
+-define(ROUTES, {route_modules, [storages_rest_routes]}).
+
+-define(MOCKED_WITH_PASSTHROUGH, [
+    middleware_handler_utils, nodes, op_worker_storage, service_oneprovider
 ]).
+
+-define(WORKER_NODE, 'op_worker@host1').
 
 -define(STORAGES_PATH, <<"/provider/storages">>).
 -define(STORAGE_PATH, <<"/provider/storages/storage1">>).
--define(ENDPOINTS, [
-    {'GET', ?STORAGES_PATH},
-    {'POST', ?STORAGES_PATH},
+-define(ENDPOINTS_CHECKING_THAT_THE_STORAGE_EXISTS, [
     {'GET', ?STORAGE_PATH},
     {'PATCH', ?STORAGE_PATH},
     {'DELETE', ?STORAGE_PATH}
 ]).
-%% GET refuses an unknown storage too, but in process/1, which is mocked here.
--define(ENDPOINTS_CHECKING_THAT_THE_STORAGE_EXISTS, [
-    {'PATCH', ?STORAGE_PATH},
-    {'DELETE', ?STORAGE_PATH}
-]).
 
-%% The storage that the requests to ?STORAGE_PATH find, unless a test says
+%% The storage of ?STORAGE_PATH, as op-worker describes it unless a test says
 %% otherwise.
+-define(STORAGE_ID, <<"storage1">>).
 -define(STORAGE_NAME, <<"Storage One">>).
 -define(STORAGE_TYPE, <<"posix">>).
+-define(DESCRIPTION, #storage_description{
+    id = ?STORAGE_ID, name = ?STORAGE_NAME, type = ?STORAGE_TYPE, timeout = 5000,
+    readonly = true, imported = false, luma = #luma_spec{feed = local},
+    qos_parameters = #{<<"country">> => <<"PL">>},
+    credentials = #posix_helper_credentials{uid = 1000, gid = 1001},
+    configuration = #posix_helper_configuration{
+        mount_point = <<"/mnt/one">>, storage_path_type = canonical
+    }
+}).
 
 
 %%%===================================================================
@@ -54,14 +62,14 @@
 
 storage_test_() ->
     {setup, fun setup/0, fun middleware_test_utils:teardown/1, {foreach, fun reset/0, [
-        fun storages_are_listed/0,
+        fun storages_are_listed_by_the_worker/0,
         fun storages_are_added/0,
         fun storage_that_was_not_added_makes_the_request_bad/0,
         fun added_storage_needs_a_timeout_of_a_millisecond_at_least/0,
         fun added_s3_storage_needs_a_hostname_with_a_scheme_or_a_port/0,
         fun added_s3_storage_needs_an_allowed_signature_version/0,
         fun added_s3_storage_needs_a_block_size_that_is_not_negative/0,
-        fun details_of_a_storage_are_returned_in_the_types_of_its_model/0,
+        fun details_of_a_storage_are_read_through_the_worker/0,
         fun storage_is_modified/0,
         fun modification_names_the_storage_and_nothing_else/0,
         fun modification_keeps_the_type_of_the_storage/0,
@@ -70,49 +78,39 @@ storage_test_() ->
         fun storage_is_removed/0,
         fun storage_that_supports_a_space_is_not_removed/0
     ]
-    ++ modifying_and_removing_need_the_storage_to_exist()
+    ++ endpoints_of_a_storage_need_it_to_exist()
     ++ every_endpoint_needs_a_registered_provider()
-    ++ middleware_test_utils:every_endpoint_needs_healthy(?SERVICE_OPW, ?ENDPOINTS, #{})
+    ++ middleware_test_utils:every_endpoint_needs_healthy(?SERVICE_OPW, endpoints(), #{})
     ++ middleware_test_utils:every_endpoint_needs_healthy(
-        all_healthy_ignoring_ones3, ?ENDPOINTS, #{}
+        all_healthy_ignoring_ones3, endpoints(), #{}
     )
     }}.
 
 
-storages_are_listed() ->
-    middleware_test_utils:mock_process(?LIST_HANDLER, {ok, [<<"storage1">>, <<"storage2">>]}),
+storages_are_listed_by_the_worker() ->
     ?assertEqual(
         {ok, #rest_resp{
-            code = ?HTTP_200_OK, body = #{<<"ids">> => [<<"storage1">>, <<"storage2">>]}
+            code = ?HTTP_200_OK, body = #{<<"ids">> => [?STORAGE_ID, <<"storage2">>]}
         }},
         middleware_test_utils:get(?STORAGES_PATH, ?MEMBER_CLIENT([]))
     ).
 
 
 storages_are_added() ->
-    Added = #{
-        <<"Storage One">> => #{<<"id">> => <<"storage1">>},
-        <<"Storage Two">> => #{<<"id">> => <<"storage2">>}
-    },
-    middleware_test_utils:mock_process(?ADD_HANDLER, {ok, Added}),
-
+    executor_adds([
+        {<<"Storage One">>, {ok, ?STORAGE_ID}},
+        {<<"Storage Two">>, {ok, <<"storage2">>}}
+    ]),
     ?assertEqual(
-        {ok, #rest_resp{code = ?HTTP_200_OK, body = Added}},
-        middleware_test_utils:post(?STORAGES_PATH, ?MEMBER_CLIENT([?CLUSTER_UPDATE]), #{
-            <<"Storage One">> => #{
-                <<"type">> => <<"posix">>,
-                <<"mountPoint">> => <<"/mnt/one">>,
-                <<"timeout">> => 5000
-            },
-            <<"Storage Two">> => #{
-                <<"type">> => <<"nulldevice">>,
-                <<"qosParameters">> => #{<<"country">> => <<"PL">>}
-            }
-        })
+        {ok, #rest_resp{code = ?HTTP_200_OK, body = #{
+            <<"Storage One">> => #{<<"id">> => ?STORAGE_ID},
+            <<"Storage Two">> => #{<<"id">> => <<"storage2">>}
+        }}},
+        add_storages()
     ),
     % each storage comes with the defaults of its type
     ?assertEqual(
-        #{
+        [?SERVICE_OPW, add_storages, #{storages => #{
             <<"Storage One">> => #{
                 type => <<"posix">>,
                 mountPoint => <<"/mnt/one">>,
@@ -129,25 +127,28 @@ storages_are_added() ->
                 lumaFeed => <<"auto">>,
                 qosParameters => #{<<"country">> => <<"PL">>}
             }
-        },
-        middleware_test_utils:input_given_to_process(?ADD_HANDLER)
+        }}],
+        middleware_test_executor:executed_action()
     ).
 
 
 storage_that_was_not_added_makes_the_request_bad() ->
-    Results = #{
-        <<"Storage One">> => #{<<"id">> => <<"storage1">>},
-        <<"Storage Two">> => #{<<"error">> => errors:to_json(?ERR_STORAGE_TEST_FAILED(write))}
-    },
-    middleware_test_utils:mock_process(?ADD_HANDLER, {ok, Results}),
-
+    executor_adds([
+        {<<"Storage One">>, {ok, ?STORAGE_ID}},
+        {<<"Storage Two">>, ?ERR_STORAGE_TEST_FAILED(write)}
+    ]),
     ?assertEqual(
         {ok, #rest_resp{
             code = ?HTTP_400_BAD_REQUEST,
             headers = #{?HDR_CONTENT_TYPE => <<"application/json">>},
-            body = Results
+            body = #{
+                <<"Storage One">> => #{<<"id">> => ?STORAGE_ID},
+                <<"Storage Two">> => #{
+                    <<"error">> => errors:to_json(?ERR_STORAGE_TEST_FAILED(write))
+                }
+            }
         }},
-        middleware_test_utils:request('POST', ?STORAGES_PATH, ?MEMBER_CLIENT([?CLUSTER_UPDATE]))
+        add_storages()
     ).
 
 
@@ -181,39 +182,33 @@ added_s3_storage_needs_a_block_size_that_is_not_negative() ->
     ).
 
 
-details_of_a_storage_are_returned_in_the_types_of_its_model() ->
-    middleware_test_utils:mock_process(?DETAILS_HANDLER, {ok, #{
-        id => <<"storage1">>,
-        name => ?STORAGE_NAME,
-        type => <<"webdav">>,
-        endpoint => <<"https://dav.example.com">>,
-        connectionPoolSize => <<"25">>,
-        verifyServerCertificate => <<"true">>,
-        readonly => false,
-        qosParameters => #{<<"storageId">> => <<"storage1">>}
-    }}),
-
+%% Each value differs from its default, so a value dropped or taken from
+%% another field shows.
+details_of_a_storage_are_read_through_the_worker() ->
     ?assertEqual(
-        {ok, #rest_resp{code = ?HTTP_200_OK, body = #{
-            <<"id">> => <<"storage1">>,
+        #{
+            <<"id">> => ?STORAGE_ID,
             <<"name">> => ?STORAGE_NAME,
-            <<"type">> => <<"webdav">>,
-            <<"endpoint">> => <<"https://dav.example.com">>,
-            <<"connectionPoolSize">> => 25,
-            <<"verifyServerCertificate">> => true,
-            <<"readonly">> => false,
-            <<"qosParameters">> => #{<<"storageId">> => <<"storage1">>}
-        }}},
-        middleware_test_utils:get(?STORAGE_PATH, ?MEMBER_CLIENT([]))
+            <<"type">> => ?STORAGE_TYPE,
+            <<"timeout">> => 5000,
+            <<"readonly">> => true,
+            <<"importedStorage">> => false,
+            <<"lumaFeed">> => <<"local">>,
+            <<"qosParameters">> => #{<<"country">> => <<"PL">>},
+            <<"rootUid">> => 1000,
+            <<"rootGid">> => 1001,
+            <<"mountPoint">> => <<"/mnt/one">>,
+            <<"storagePathType">> => <<"canonical">>
+        },
+        middleware_test_utils:json_body(
+            middleware_test_utils:get(?STORAGE_PATH, ?MEMBER_CLIENT([]))
+        )
     ).
 
 
-%% The handler keeps a state of its own, out of which input_given_to_process/1
-%% can't read the input: its process/1 runs here, down to the mocked update.
 storage_is_modified() ->
-    Details = #{<<"id">> => <<"storage1">>, <<"verificationPassed">> => true},
-    middleware_test_utils:process_runs([?MODIFY_HANDLER]),
-    meck:expect(op_worker_storage, update, fun(<<"storage1">>, _Params) -> Details end),
+    Details = #{<<"id">> => ?STORAGE_ID, <<"verificationPassed">> => true},
+    meck:expect(op_worker_storage, update, fun(?STORAGE_ID, _Params) -> Details end),
 
     ?assertEqual(
         {ok, #rest_resp{code = ?HTTP_200_OK, body = Details}},
@@ -259,7 +254,14 @@ modified_storage_needs_a_timeout_of_a_millisecond_at_least() ->
 
 
 modified_s3_storage_needs_an_allowed_signature_version() ->
-    storage_found(#{name => ?STORAGE_NAME, type => <<"s3">>}),
+    storage_described((?DESCRIPTION)#storage_description{
+        type = <<"s3">>,
+        credentials = #s3_helper_credentials{access_key = <<"key">>, secret_key = <<"secret">>},
+        configuration = #s3_helper_configuration{
+            scheme = <<"https">>, hostname = <<"s3.example.com">>, bucket_name = <<"bucket1">>,
+            storage_path_type = flat
+        }
+    }),
     ?assertEqual(
         ?ERR_BAD_VALUE_LIST_NOT_ALLOWED(<<"Storage One.signatureVersion">>, [4]),
         modify_storage(#{?STORAGE_NAME => #{<<"type">> => <<"s3">>, <<"signatureVersion">> => 2}})
@@ -267,19 +269,22 @@ modified_s3_storage_needs_an_allowed_signature_version() ->
 
 
 storage_is_removed() ->
-    middleware_test_utils:mock_process(?REMOVE_HANDLER, ok),
-    ?assertEqual(ok, remove_storage()).
+    ?assertEqual(ok, remove_storage()),
+    ?assertEqual(
+        [[?WORKER_NODE, ?STORAGE_ID]],
+        middleware_test_utils:calls_of(op_worker_rpc, storage_safe_remove)
+    ).
 
 
 storage_that_supports_a_space_is_not_removed() ->
-    meck:expect(op_worker_storage, can_be_removed, fun(<<"storage1">>) -> false end),
+    meck:expect(op_worker_rpc, storage_supports_any_space, fun(?STORAGE_ID) -> true end),
     ?assertEqual(?ERR_STORAGE_IN_USE, remove_storage()).
 
 
 %% @private
-modifying_and_removing_need_the_storage_to_exist() ->
+endpoints_of_a_storage_need_it_to_exist() ->
     [{middleware_test_utils:title("unknown storage", Endpoint), fun() ->
-        meck:expect(op_worker_storage, exists, fun(<<"storage1">>) -> false end),
+        meck:expect(op_worker_rpc, storage_exists, fun(?WORKER_NODE, ?STORAGE_ID) -> false end),
         ?assertEqual(?ERROR_NOT_FOUND, middleware_test_utils:request(Method, Path, ?ROOT_CLIENT))
     end} || Endpoint = {Method, Path} <- ?ENDPOINTS_CHECKING_THAT_THE_STORAGE_EXISTS].
 
@@ -292,7 +297,7 @@ every_endpoint_needs_a_registered_provider() ->
             ?ERR_UNREGISTERED_ONEPROVIDER,
             middleware_test_utils:request(Method, Path, ?ROOT_CLIENT)
         )
-    end} || Endpoint = {Method, Path} <- ?ENDPOINTS].
+    end} || Endpoint = {Method, Path} <- endpoints()].
 
 
 %%%===================================================================
@@ -302,31 +307,66 @@ every_endpoint_needs_a_registered_provider() ->
 
 %% @private
 setup() ->
-    middleware_test_utils:setup(?HANDLERS),
-    meck:new(
-        [op_worker_storage, service_oneprovider, middleware_handler_utils],
-        [passthrough, no_link]
-    ).
+    middleware_test_utils:setup(handlers()),
+    meck:new(?MOCKED_WITH_PASSTHROUGH, [passthrough, no_link]),
+    meck:new(op_worker_rpc, [no_link]).
 
 
 %% @private
-%% Before each test the provider is registered, the storage of ?STORAGE_PATH
-%% exists and supports no space, and process/1 raises until the test sets its
-%% result.
+%% Before each test the provider is registered, and op-worker lists two
+%% storages and describes the storage of ?STORAGE_PATH, which exists,
+%% supports no space and is removed when asked. An action other than the
+%% list, the read and the removal fails, and so does an addition until the
+%% test says what the executor answers.
 reset() ->
-    middleware_test_utils:reset(?HANDLERS),
-    meck:reset([op_worker_storage, service_oneprovider, middleware_handler_utils]),
+    Handlers = handlers(),
+    middleware_test_utils:reset(Handlers),
+    meck:reset([op_worker_rpc | ?MOCKED_WITH_PASSTHROUGH]),
+    middleware_test_utils:process_runs(Handlers),
+
+    middleware_test_executor:fails_unannounced(),
+    middleware_test_executor:runs_steps_in_place([
+        {?SERVICE_OPW, get_storages}, {?SERVICE_OPW, remove_storage}
+    ]),
+
     meck:expect(service_oneprovider, is_registered, fun() -> true end),
-    meck:expect(op_worker_storage, exists, fun(<<"storage1">>) -> true end),
-    meck:expect(op_worker_storage, can_be_removed, fun(<<"storage1">>) -> true end),
-    storage_found(#{name => ?STORAGE_NAME, type => ?STORAGE_TYPE}).
+    meck:expect(nodes, any, fun(?SERVICE_OPW) -> {ok, ?WORKER_NODE} end),
+    meck:expect(op_worker_rpc, get_storages, fun() -> {ok, [?STORAGE_ID, <<"storage2">>]} end),
+    meck:expect(op_worker_rpc, storage_exists, fun(?WORKER_NODE, ?STORAGE_ID) -> true end),
+    meck:expect(op_worker_rpc, storage_supports_any_space, fun(?STORAGE_ID) -> false end),
+    meck:expect(op_worker_rpc, storage_safe_remove, fun(_Node, _StorageId) -> ok end),
+    storage_described(?DESCRIPTION).
 
 
 %% @private
-%% Sets the details that the handlers find of the storage of ?STORAGE_PATH.
-storage_found(Details) ->
-    meck:expect(middleware_handler_utils, service_call,
-        fun(?SERVICE_OPW, get_storages, #{id := <<"storage1">>}) -> {ok, Details} end).
+%% Sets the description that op-worker gives of the storage of ?STORAGE_PATH.
+storage_described(Description) ->
+    meck:expect(op_worker_rpc, storage_describe, fun(?WORKER_NODE, ?STORAGE_ID) ->
+        {ok, Description}
+    end).
+
+
+%% @private
+%% Makes the executor answer an addition with the step of each storage,
+%% which names the storage with what op_worker_storage:add/1 gave it.
+executor_adds(Results) ->
+    middleware_test_executor:returns(lists:flatmap(fun({Name, Result}) ->
+        middleware_test_executor:steps(
+            {service_op_worker, add_storage}, {[{"host1", {Name, Result}}], []}
+        )
+    end, Results) ++ middleware_test_executor:action_done(?SERVICE_OPW, add_storages)).
+
+
+%% @private
+add_storages() ->
+    middleware_test_utils:post(?STORAGES_PATH, ?MEMBER_CLIENT([?CLUSTER_UPDATE]), #{
+        <<"Storage One">> => #{
+            <<"type">> => <<"posix">>, <<"mountPoint">> => <<"/mnt/one">>, <<"timeout">> => 5000
+        },
+        <<"Storage Two">> => #{
+            <<"type">> => <<"nulldevice">>, <<"qosParameters">> => #{<<"country">> => <<"PL">>}
+        }
+    }).
 
 
 %% @private
@@ -353,3 +393,17 @@ s3_storage() ->
         <<"hostname">> => <<"https://s3.example.com">>,
         <<"bucketName">> => <<"bucket1">>
     }.
+
+
+%% @private
+handlers() ->
+    middleware_test_utils:handlers_of(middleware_test_utils:routes_of(?ROUTES)).
+
+
+%% @private
+%% Every endpoint of storages, with the storage in place of the binding of
+%% its path.
+endpoints() ->
+    [{Method, Path} || {_ClusterType, Method, Path} <- middleware_test_utils:endpoints_of(
+        middleware_test_utils:routes_of(?ROUTES), #{<<"id">> => ?STORAGE_ID}
+    )].
