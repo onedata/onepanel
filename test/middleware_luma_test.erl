@@ -120,8 +120,8 @@ user_mapping_is_added() ->
 
 
 added_user_mapping_needs_credentials_of_the_type_of_the_storage() ->
-    ?assertMatch(
-        {error, _},
+    ?assertEqual(
+        ?ERR_ON_NODES(?ERR_BAD_VALUE_NOT_ALLOWED(type, [?STORAGE_TYPE]), [<<"host1">>]),
         add_user_mapping(#{
             <<"type">> => <<"s3">>, <<"accessKey">> => <<"key">>, <<"secretKey">> => <<"secret">>
         })
@@ -236,7 +236,10 @@ uid_has_to_be_an_integer() ->
 local_feed_needs_a_storage_that_has_it() ->
     [{middleware_test_utils:title("storage with another feed", Endpoint), fun() ->
         storage_has_feed(auto),
-        ?assertMatch({error, _}, middleware_test_utils:request(Method, Path, ?ROOT_CLIENT)),
+        ?assertEqual(
+            ?ERR_ON_NODES(?ERROR_NOT_FOUND, [<<"host1">>]),
+            middleware_test_utils:request(Method, Path, ?ROOT_CLIENT)
+        ),
         ?assertEqual([storage_get_luma_feed], asked_of_op_worker())
     end} || Endpoint = {Method, Path} <- endpoints(), is_of_the_local_feed(Path)].
 

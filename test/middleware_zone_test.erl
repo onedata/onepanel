@@ -325,6 +325,8 @@ gui_message_that_the_worker_does_not_give_fails_the_request() ->
     ).
 
 
+%% How the request fails isn't checked: the step doesn't expect the worker
+%% to refuse.
 gui_message_that_the_worker_does_not_take_fails_the_request() ->
     middleware_test_utils:in_cluster(onezone),
     meck:expect(oz_worker_rpc, update_gui_message, fun(_Auth, _Id, _Diff) ->

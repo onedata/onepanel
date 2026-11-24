@@ -603,7 +603,10 @@ remembered_details_are_returned_when_they_cannot_be_read() ->
 
 details_neither_read_nor_remembered_fail() ->
     worker_gives_details(?ERROR_TIMEOUT),
-    ?assertMatch({error, _}, middleware_test_utils:get(?DETAILS_PATH, ?MEMBER)).
+    ?assertEqual(
+        ?ERR_ON_NODES(?ERROR_TIMEOUT, [<<"host1">>]),
+        middleware_test_utils:get(?DETAILS_PATH, ?MEMBER)
+    ).
 
 
 details_are_changed_through_the_worker() ->
@@ -762,8 +765,8 @@ details_refused_by_the_worker_are_not_changed() ->
     meck:expect(op_worker_rpc, provider_logic_update, fun(_Changes) ->
         ?ERR_BAD_VALUE_NAME(undefined)
     end),
-    ?assertMatch(
-        {error, _},
+    ?assertEqual(
+        ?ERR_ON_NODES(?ERR_BAD_VALUE_NAME(undefined), [<<"host1">>]),
         middleware_test_utils:patch(?DETAILS_PATH, ?ADMIN, #{<<"name">> => <<"0">>})
     ),
     ?assertEqual(
@@ -777,8 +780,8 @@ domain_refused_by_the_worker_stops_the_change() ->
     meck:expect(op_worker_rpc, update_domain_config, fun(?WORKER_NODE, _Data) ->
         ?ERR_BAD_VALUE_DOMAIN
     end),
-    ?assertMatch(
-        {error, _},
+    ?assertEqual(
+        ?ERR_ON_NODES(?ERR_BAD_VALUE_DOMAIN, [<<"host1">>]),
         middleware_test_utils:patch(?DETAILS_PATH, ?ADMIN, #{
             <<"subdomainDelegation">> => false, <<"domain">> => <<"not a domain">>,
             <<"name">> => <<"Renamed">>

@@ -219,7 +219,9 @@ user_that_the_worker_refuses_is_not_created() ->
     meck:expect(oz_worker_rpc, create_user, fun(_Node, _Auth, _Data) ->
         ?ERR_BAD_VALUE_PASSWORD
     end),
-    ?assertMatch({error, _}, create_user_of_groups()),
+    ?assertEqual(
+        ?ERR_ON_NODES(?ERR_BAD_VALUE_PASSWORD, [<<"host1">>]), create_user_of_groups()
+    ),
     ?assertEqual([], middleware_test_utils:calls_of(oz_worker_rpc, add_user_to_group)).
 
 
@@ -230,7 +232,7 @@ user_of_an_unknown_group_is_refused() ->
     meck:expect(oz_worker_rpc, add_user_to_group, fun(_Node, _Auth, _GroupId, _UserId) ->
         ?ERROR_NOT_FOUND
     end),
-    ?assertMatch({error, _}, create_user_of_groups()).
+    ?assertEqual(?ERR_ON_NODES(?ERROR_NOT_FOUND, [<<"host1">>]), create_user_of_groups()).
 
 
 %% A user without a username isn't tested: what stands under "username"
@@ -251,7 +253,10 @@ user_is_described_from_the_details_that_the_worker_gives() ->
 unknown_user_is_not_described() ->
     middleware_test_utils:in_cluster(onezone),
     meck:expect(oz_worker_rpc, get_user_details, fun(_Auth, _UserId) -> ?ERROR_NOT_FOUND end),
-    ?assertMatch({error, _}, middleware_test_utils:get(?USER_PATH, middleware_test_utils:member())).
+    ?assertEqual(
+        ?ERR_ON_NODES(?ERROR_NOT_FOUND, [<<"host1">>]),
+        middleware_test_utils:get(?USER_PATH, middleware_test_utils:member())
+    ).
 
 
 password_of_a_user_is_set_in_onezone_as_its_root() ->
@@ -268,7 +273,7 @@ password_that_the_worker_refuses_fails_the_request() ->
     meck:expect(oz_worker_rpc, set_user_password, fun(_Node, _Auth, _UserId, _Password) ->
         ?ERR_BAD_VALUE_PASSWORD
     end),
-    ?assertMatch({error, _}, set_password()).
+    ?assertEqual(?ERR_ON_NODES(?ERR_BAD_VALUE_PASSWORD, [<<"host1">>]), set_password()).
 
 
 %% @private
