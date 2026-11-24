@@ -64,9 +64,10 @@ cluster_details_are_returned(_Config) ->
         Expected = details_of_the_cluster(Panel),
 
         lists:foreach(fun(Auth) ->
+            Label = {Panel, panel_test_rest:auth_label(Auth)},
             ?assertEqual(
-                {Panel, {?HTTP_200_OK, Expected}},
-                {Panel, code_and_tested_details(get(Panel, ?CLUSTER_PATH, Auth))}
+                {Label, {?HTTP_200_OK, Expected}},
+                {Label, code_and_tested_details(get(Panel, ?CLUSTER_PATH, Auth))}
             )
         end, [root, panel_test_utils:create_cluster_member([Panel], [])])
     end, ?PANELS).
@@ -115,12 +116,13 @@ members_summary_is_returned(_Config) ->
         panel_test_utils:create_cluster_member([Panel], []),
         add_group_with_a_subgroup(panel_test_rpc:get_cluster_id(Panel)),
         Expected = members_summary_in_onezone(Panel),
-        ?assertEqual(4, length(lists:usort(maps:values(Expected)))),
+        ?assertEqual({Panel, 4}, {Panel, length(lists:usort(maps:values(Expected)))}),
 
         lists:foreach(fun(Auth) ->
+            Label = {Panel, panel_test_rest:auth_label(Auth)},
             ?assertEqual(
-                {Panel, {?HTTP_200_OK, Expected}},
-                {Panel, panel_test_rest:code_and_body(get(Panel, ?MEMBERS_SUMMARY_PATH, Auth))}
+                {Label, {?HTTP_200_OK, Expected}},
+                {Label, panel_test_rest:code_and_body(get(Panel, ?MEMBERS_SUMMARY_PATH, Auth))}
             )
         end, [root, Viewer])
     end, ?PANELS).
@@ -131,19 +133,27 @@ invite_token_lets_one_user_join_the_cluster(_Config) ->
         ClusterId = panel_test_rpc:get_cluster_id(Panel),
 
         lists:foreach(fun(Auth) ->
-            {ok, _, _, Body} = ?assertMatch(
-                {ok, ?HTTP_200_OK, _, #{<<"token">> := _}},
-                panel_test_rest:post(Panel, ?INVITE_USER_TOKEN_PATH, #{auth => Auth})
+            Label = {Panel, panel_test_rest:auth_label(Auth)},
+            {Label, {ok, _, _, Body}} = ?assertMatch(
+                {Label, {ok, ?HTTP_200_OK, _, #{<<"token">> := _}}},
+                {Label, panel_test_rest:post(Panel, ?INVITE_USER_TOKEN_PATH, #{auth => Auth})}
             ),
             Token = maps:get(<<"token">>, Body),
 
             Invited = ozw_test_rpc:create_user(),
-            ?assertEqual({ok, ClusterId}, join_cluster(Invited, Token)),
-            ?assert(lists:member(Invited, users_of_the_cluster(ClusterId))),
+            ?assertEqual({Label, {ok, ClusterId}}, {Label, join_cluster(Invited, Token)}),
+            ?assertEqual(
+                {Label, true}, {Label, lists:member(Invited, users_of_the_cluster(ClusterId))}
+            ),
 
             Another = ozw_test_rpc:create_user(),
-            ?assertEqual(?ERR_INVITE_TOKEN_USAGE_LIMIT_REACHED, join_cluster(Another, Token)),
-            ?assertNot(lists:member(Another, users_of_the_cluster(ClusterId)))
+            ?assertMatch(
+                {Label, ?ERR_INVITE_TOKEN_USAGE_LIMIT_REACHED(_)},
+                {Label, join_cluster(Another, Token)}
+            ),
+            ?assertEqual(
+                {Label, false}, {Label, lists:member(Another, users_of_the_cluster(ClusterId))}
+            )
         end, [root, panel_test_utils:create_cluster_member([Panel], privileges:cluster_admin())])
     end, ?PANELS).
 

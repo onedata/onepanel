@@ -87,9 +87,10 @@ cluster_configuration_is_returned(_Config) ->
     },
 
     lists:foreach(fun(Auth) ->
+        Label = panel_test_rest:auth_label(Auth),
         ?assertEqual(
-            {?HTTP_200_OK, Expected},
-            panel_test_rest:code_and_body(get(zone, ?CONFIGURATION_PATH, Auth))
+            {Label, {?HTTP_200_OK, Expected}},
+            {Label, panel_test_rest:code_and_body(get(zone, ?CONFIGURATION_PATH, Auth))}
         )
     end, [root, panel_test_utils:create_cluster_member([zone], [])]).
 
@@ -118,9 +119,10 @@ deployed_cluster_is_not_deployed_again(_Config) ->
 
 policies_are_returned(_Config) ->
     lists:foreach(fun(Auth) ->
+        Label = panel_test_rest:auth_label(Auth),
         ?assertEqual(
-            {?HTTP_200_OK, policies_in_onezone()},
-            panel_test_rest:code_and_body(get(zone, ?POLICIES_PATH, Auth))
+            {Label, {?HTTP_200_OK, policies_in_onezone()}},
+            {Label, panel_test_rest:code_and_body(get(zone, ?POLICIES_PATH, Auth))}
         )
     end, [root, panel_test_utils:create_cluster_member([zone], [])]).
 
@@ -158,9 +160,12 @@ policies_are_changed(_Config) ->
 
 gui_messages_are_returned(_Config) ->
     lists:foreach(fun(Auth) ->
+        Label = panel_test_rest:auth_label(Auth),
         lists:foreach(fun(Id) ->
             {Code, Body} = panel_test_rest:code_and_body(get(zone, ?GUI_MESSAGE_PATH(Id), Auth)),
-            ?assertEqual({Id, ?HTTP_200_OK, gui_message_in_onezone(Id)}, {Id, Code, Body})
+            ?assertEqual(
+                {Label, Id, ?HTTP_200_OK, gui_message_in_onezone(Id)}, {Label, Id, Code, Body}
+            )
         end, ?GUI_MESSAGES)
     end, [root, panel_test_utils:create_cluster_member([zone], [])]).
 
@@ -217,9 +222,10 @@ onezone_of_the_provider_is_described(_Config) ->
     },
 
     lists:foreach(fun(Auth) ->
+        Label = panel_test_rest:auth_label(Auth),
+        Response = get(?PROVIDER_SELECTOR, ?ONEZONE_INFO_PATH, Auth),
         ?assertEqual(
-            {?HTTP_200_OK, Expected},
-            panel_test_rest:code_and_body(get(?PROVIDER_SELECTOR, ?ONEZONE_INFO_PATH, Auth))
+            {Label, {?HTTP_200_OK, Expected}}, {Label, panel_test_rest:code_and_body(Response)}
         )
     end, [root, panel_test_utils:create_cluster_member([?PROVIDER_SELECTOR], [])]).
 

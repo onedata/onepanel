@@ -131,9 +131,11 @@ clusters_of_the_current_user_are_not_listed_to_root(_Config) ->
 
 users_of_onezone_are_listed(_Config) ->
     lists:foreach(fun(Auth) ->
+        Label = panel_test_rest:auth_label(Auth),
         Response = get(zone, ?USERS_PATH, Auth),
         ?assertEqual(
-            {?HTTP_200_OK, lists:sort(ozw_test_rpc:list_users())}, {code(Response), ids(Response)}
+            {Label, ?HTTP_200_OK, lists:sort(ozw_test_rpc:list_users())},
+            {Label, code(Response), ids(Response)}
         )
     end, [root, panel_test_utils:create_cluster_member([zone], [])]).
 
@@ -142,6 +144,7 @@ user_is_created(_Config) ->
     GroupIds = [ozw_test_rpc:create_group(<<"a group">>), ozw_test_rpc:create_group(<<"another">>)],
 
     lists:foreach(fun(Auth) ->
+        Label = panel_test_rest:auth_label(Auth),
         Username = new_username(),
         UserId = created_user(post(zone, ?USERS_PATH, Auth, #{
             <<"username">> => Username,
@@ -151,11 +154,13 @@ user_is_created(_Config) ->
         })),
 
         ?assertEqual(
-            {Username, <<"Full Name">>},
-            username_and_full_name(ozw_test_rpc:get_user_protected_data(UserId))
+            {Label, {Username, <<"Full Name">>}},
+            {Label, username_and_full_name(ozw_test_rpc:get_user_protected_data(UserId))}
         ),
-        ?assertEqual(GroupIds, groups_with_the_user(UserId, GroupIds)),
-        ?assert(ozw_test_rpc:are_basic_credentials_valid(Username, ?PASSWORD))
+        ?assertEqual({Label, GroupIds}, {Label, groups_with_the_user(UserId, GroupIds)}),
+        ?assertEqual(
+            {Label, true}, {Label, ozw_test_rpc:are_basic_credentials_valid(Username, ?PASSWORD)}
+        )
     end, [root, updater()]).
 
 
@@ -216,14 +221,15 @@ user_is_described(_Config) ->
     }),
 
     lists:foreach(fun(Auth) ->
+        Label = panel_test_rest:auth_label(Auth),
         {ok, Code, _, Body} = get(zone, ?USER_PATH(UserId), Auth),
         ?assertEqual(
-            {?HTTP_200_OK, #{
+            {Label, ?HTTP_200_OK, #{
                 <<"userId">> => UserId,
                 <<"username">> => Username,
                 <<"fullName">> => <<"Full Name">>
             }},
-            {Code, Body}
+            {Label, Code, Body}
         )
     end, [root, panel_test_utils:create_cluster_member([zone], [])]).
 
@@ -237,20 +243,30 @@ unknown_user_is_not_found(_Config) ->
 
 password_of_a_user_is_set(_Config) ->
     lists:foreach(fun(Auth) ->
+        Label = panel_test_rest:auth_label(Auth),
         Username = new_username(),
         UserId = ozw_test_rpc:create_user(#{
             <<"username">> => Username, <<"password">> => ?PASSWORD
         }),
         NewPassword = <<"another password">>,
 
-        ?assertMatch({ok, ?HTTP_204_NO_CONTENT, _, _}, set_password(UserId, Auth, NewPassword)),
-        ?assertEqual({true, false}, {
+        ?assertMatch(
+            {Label, {ok, ?HTTP_204_NO_CONTENT, _, _}},
+            {Label, set_password(UserId, Auth, NewPassword)}
+        ),
+        ?assertEqual({Label, true, false}, {
+            Label,
             ozw_test_rpc:are_basic_credentials_valid(Username, NewPassword),
             ozw_test_rpc:are_basic_credentials_valid(Username, ?PASSWORD)
         }),
 
-        ?assertMatch({ok, ?HTTP_204_NO_CONTENT, _, _}, set_password(UserId, Auth, NewPassword)),
-        ?assert(ozw_test_rpc:are_basic_credentials_valid(Username, NewPassword))
+        ?assertMatch(
+            {Label, {ok, ?HTTP_204_NO_CONTENT, _, _}},
+            {Label, set_password(UserId, Auth, NewPassword)}
+        ),
+        ?assertEqual(
+            {Label, true}, {Label, ozw_test_rpc:are_basic_credentials_valid(Username, NewPassword)}
+        )
     end, [root, updater()]).
 
 

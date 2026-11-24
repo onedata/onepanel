@@ -75,8 +75,8 @@ all() -> [
 root_authenticates_with_the_emergency_passphrase(_Config) ->
     foreach_panel(fun(Panel) ->
         ?assertMatch(
-            {ok, ?HTTP_200_OK, _, _},
-            panel_test_rest:get(Panel, ?MEMBER_ENDPOINT, #{auth => root})
+            {Panel, {ok, ?HTTP_200_OK, _, _}},
+            {Panel, panel_test_rest:get(Panel, ?MEMBER_ENDPOINT, #{auth => root})}
         )
     end).
 
@@ -87,8 +87,10 @@ root_authenticates_with_the_token_of_its_gui_session(_Config) ->
     foreach_panel(fun(Panel) ->
         Token = log_in_to_the_gui_as_root(Panel),
         ?assertMatch(
-            {ok, ?HTTP_200_OK, _, _},
-            panel_test_rest:get(panel_node(Panel), ?MEMBER_ENDPOINT, #{auth => {token, Token}})
+            {Panel, {ok, ?HTTP_200_OK, _, _}},
+            {Panel, panel_test_rest:get(
+                panel_node(Panel), ?MEMBER_ENDPOINT, #{auth => {token, Token}}
+            )}
         )
     end).
 
@@ -129,8 +131,8 @@ cluster_member_authenticates_with_an_onezone_token(_Config) ->
     foreach_panel(fun(Panel) ->
         Member = panel_test_utils:create_cluster_member([Panel], []),
         ?assertMatch(
-            {ok, ?HTTP_200_OK, _, _},
-            panel_test_rest:get(Panel, ?MEMBER_ENDPOINT, #{auth => Member})
+            {Panel, {ok, ?HTTP_200_OK, _, _}},
+            {Panel, panel_test_rest:get(Panel, ?MEMBER_ENDPOINT, #{auth => Member})}
         )
     end).
 
@@ -139,8 +141,8 @@ privileges_of_a_cluster_member_are_honoured(_Config) ->
     foreach_panel(fun(Panel) ->
         Privileged = panel_test_utils:create_cluster_member([Panel], [?CLUSTER_UPDATE]),
         ?assertMatch(
-            {ok, ?HTTP_200_OK, _, #{<<"inviteToken">> := _}},
-            panel_test_rest:post(Panel, ?INVITE_TOKENS_ENDPOINT, #{auth => Privileged})
+            {Panel, {ok, ?HTTP_200_OK, _, #{<<"inviteToken">> := _}}},
+            {Panel, panel_test_rest:post(Panel, ?INVITE_TOKENS_ENDPOINT, #{auth => Privileged})}
         ),
 
         OtherPrivileges = privileges:cluster_admin() -- [?CLUSTER_UPDATE],
@@ -167,8 +169,8 @@ api_caveat_of_a_token_limits_what_it_authorizes(_Config) ->
             ozw_test_rpc:create_user(), [Panel], [], [Caveat]
         ),
         ?assertMatch(
-            {ok, ?HTTP_200_OK, _, _},
-            panel_test_rest:get(Panel, ?PEER_ENDPOINT, #{auth => Member})
+            {Panel, {ok, ?HTTP_200_OK, _, _}},
+            {Panel, panel_test_rest:get(Panel, ?PEER_ENDPOINT, #{auth => Member})}
         ),
         panel_test_rest:assert_refused(
             Panel,
@@ -202,12 +204,12 @@ invalid_token_is_refused(_Config) ->
 request_without_credentials_is_taken_for_a_guest(_Config) ->
     foreach_panel(fun(Panel) ->
         ?assertMatch(
-            {ok, ?HTTP_200_OK, _, _},
-            panel_test_rest:get(Panel, ?PUBLIC_ENDPOINT, #{auth => none})
+            {Panel, {ok, ?HTTP_200_OK, _, _}},
+            {Panel, panel_test_rest:get(Panel, ?PUBLIC_ENDPOINT, #{auth => none})}
         ),
         ?assertMatch(
-            {ok, ?HTTP_401_UNAUTHORIZED, _, _},
-            panel_test_rest:get(Panel, ?MEMBER_ENDPOINT, #{auth => none})
+            {Panel, {ok, ?HTTP_401_UNAUTHORIZED, _, _}},
+            {Panel, panel_test_rest:get(Panel, ?MEMBER_ENDPOINT, #{auth => none})}
         )
     end).
 
@@ -216,8 +218,8 @@ peer_authenticates_with_an_invite_token(_Config) ->
     foreach_panel(fun(Panel) ->
         InviteToken = panel_test_rpc:create_invite_token(panel_node(Panel)),
         ?assertMatch(
-            {ok, ?HTTP_200_OK, _, _},
-            panel_test_rest:get(Panel, ?PEER_ENDPOINT, #{auth => {token, InviteToken}})
+            {Panel, {ok, ?HTTP_200_OK, _, _}},
+            {Panel, panel_test_rest:get(Panel, ?PEER_ENDPOINT, #{auth => {token, InviteToken}})}
         )
     end).
 
@@ -225,8 +227,8 @@ peer_authenticates_with_an_invite_token(_Config) ->
 request_through_the_proxy_of_the_worker_reaches_the_panel(_Config) ->
     foreach_panel(fun(Panel) ->
         ?assertMatch(
-            {ok, ?HTTP_200_OK, _, _},
-            panel_test_rest:get(Panel, ?MEMBER_ENDPOINT, #{auth => root, proxy => true})
+            {Panel, {ok, ?HTTP_200_OK, _, _}},
+            {Panel, panel_test_rest:get(Panel, ?MEMBER_ENDPOINT, #{auth => root, proxy => true})}
         )
     end).
 
