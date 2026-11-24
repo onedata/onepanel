@@ -30,6 +30,7 @@
 -export([port/0, start/0, stop/0, reload_web_certs/0, healthcheck/0]).
 -export([get_cert_chain_ders/0, get_prefix/0]).
 -export([gui_package_path/0]).
+% Export for eunit tests
 -export([rest_routes/1, cowboy_routes/1]).
 
 %%%===================================================================

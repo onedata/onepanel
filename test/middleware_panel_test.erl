@@ -358,6 +358,8 @@ root_needs_the_current_passphrase() ->
     ?assertNot(is_passphrase_stored()).
 
 
+%% Pins PNL-3 (VFS-13075): a wrong current passphrase should be a bad value,
+%% not a failed authentication; the fix turns this test red.
 wrong_current_passphrase_is_refused() ->
     ?assertEqual(
         ?ERR_UNAUTHORIZED(?ERR_BAD_BASIC_CREDENTIALS),

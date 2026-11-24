@@ -7,7 +7,8 @@
 %%%-------------------------------------------------------------------
 %%% @doc
 %%% Unit tests of op_worker_storage: what a storage removal and update return for
-%%% op-worker's answers.
+%%% op-worker's answers, and how the configuration of auto-cleaning is returned
+%%% under the API's names.
 %%% @end
 %%%-------------------------------------------------------------------
 -module(op_worker_storage_test).

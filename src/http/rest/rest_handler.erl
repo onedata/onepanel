@@ -26,6 +26,7 @@
 -export([init/2, allowed_methods/2, content_types_accepted/2,
     content_types_provided/2, is_authorized/2, delete_resource/2]).
 -export([process_request/2]).
+% Export for eunit tests
 -export([handle_request/4, build_req_ctx/3]).
 -export([send_response/2]).
 
