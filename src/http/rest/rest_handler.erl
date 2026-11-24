@@ -336,7 +336,7 @@ resolve_gri_bindings(#b_gri{type = Tp, id = Id, aspect = As, scope = Sc}, Bindin
 %% @end
 %%--------------------------------------------------------------------
 -spec resolve_bindings(binding() | {atom(), binding()} | term(),
-    cowboy_router:bindings()) -> binary() | {atom(), binary()}.
+    cowboy_router:bindings()) -> binary() | undefined.
 resolve_bindings(?BINDING(Key), Bindings) ->
     maps:get(Key, Bindings, undefined);
 
