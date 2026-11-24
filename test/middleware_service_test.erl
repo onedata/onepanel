@@ -35,20 +35,10 @@
 %% The hosts of every service before a test.
 -define(HOSTS, ["host1", "host2"]).
 
--define(MEMBER, ?MEMBER_CLIENT([])).
--define(ADMIN, ?MEMBER_CLIENT([?CLUSTER_UPDATE])).
-
 -define(NEW_HOSTS, [<<"host3">>, <<"host4">>]).
 -define(SERVER_QUOTA, 4096).
 -define(BUCKET_QUOTA, 1024).
 -define(ONES3_PORT, 8443).
-
--define(TASK_ID, <<"task1">>).
--define(TASK_STARTED, {ok, #rest_resp{
-    code = ?HTTP_202_ACCEPTED,
-    headers = #{<<"location">> => <<?REST_API_PREFIX, "/tasks/task1">>},
-    body = #{<<"taskId">> => ?TASK_ID}
-}}).
 
 -define(NAGIOS_HEADERS, #{<<"content-type">> => <<"text/xml">>}).
 -define(NAGIOS_REPORT, <<"<healthdata status=\"ok\"/>">>).
@@ -87,8 +77,8 @@ services_test_() ->
 
 %% @private
 statuses_on_all_hosts_are_returned() ->
-    [{title("statuses on all hosts", Path), fun() ->
-        in_cluster(ClusterType),
+    [{middleware_test_utils:title("statuses on all hosts", Path), fun() ->
+        middleware_test_utils:in_cluster(ClusterType),
         executor_returns(step_done(Service, status, [{"host1", healthy}, {"host2", stopped}])),
         ?assertEqual(
             {ok, #rest_resp{
@@ -110,8 +100,8 @@ failed_status_is_reported_with_its_host() ->
 
 %% @private
 status_on_a_host_is_returned() ->
-    [{title("status on a host", Path), fun() ->
-        in_cluster(ClusterType),
+    [{middleware_test_utils:title("status on a host", Path), fun() ->
+        middleware_test_utils:in_cluster(ClusterType),
         executor_returns(step_done(Service, status, [{"host1", unhealthy}])),
         ?assertEqual(
             {ok, #rest_resp{code = ?HTTP_200_OK, body = <<"unhealthy">>}},
@@ -123,8 +113,8 @@ status_on_a_host_is_returned() ->
 
 %% @private
 status_on_an_unknown_host_is_not_found() ->
-    [{title("status on an unknown host", Path), fun() ->
-        in_cluster(ClusterType),
+    [{middleware_test_utils:title("status on an unknown host", Path), fun() ->
+        middleware_test_utils:in_cluster(ClusterType),
         ?assertEqual(
             ?ERROR_NOT_FOUND,
             middleware_test_utils:get(on_host(Path, <<"host9">>), ?MEMBER)
@@ -134,8 +124,8 @@ status_on_an_unknown_host_is_not_found() ->
 
 %% @private
 service_is_started_on_all_hosts_by_default() ->
-    [{title("started on all hosts by default", Path), fun() ->
-        in_cluster(ClusterType),
+    [{middleware_test_utils:title("started on all hosts by default", Path), fun() ->
+        middleware_test_utils:in_cluster(ClusterType),
         executor_returns(step_done(Service, start, [{"host1", ok}, {"host2", ok}])),
         ?assertEqual(ok, middleware_test_utils:patch(Path, ?ADMIN, #{})),
         ?assertEqual([Service, start, #{}], executed_action())
@@ -144,8 +134,8 @@ service_is_started_on_all_hosts_by_default() ->
 
 %% @private
 service_is_stopped_on_all_hosts() ->
-    [{title("stopped on all hosts", Path), fun() ->
-        in_cluster(ClusterType),
+    [{middleware_test_utils:title("stopped on all hosts", Path), fun() ->
+        middleware_test_utils:in_cluster(ClusterType),
         executor_returns(step_done(Service, stop, [{"host1", ok}, {"host2", ok}])),
         ?assertEqual(ok, middleware_test_utils:patch(Path, ?ADMIN, #{<<"started">> => false})),
         ?assertEqual([Service, stop, #{}], executed_action())
@@ -154,8 +144,8 @@ service_is_stopped_on_all_hosts() ->
 
 %% @private
 service_is_started_on_a_host_by_default() ->
-    [{title("started on a host by default", Path), fun() ->
-        in_cluster(ClusterType),
+    [{middleware_test_utils:title("started on a host by default", Path), fun() ->
+        middleware_test_utils:in_cluster(ClusterType),
         executor_returns(step_done(Service, start, [{"host2", ok}])),
         ?assertEqual(ok, middleware_test_utils:patch(on_host(Path, <<"host2">>), ?ADMIN, #{})),
         ?assertEqual([Service, start, #{hosts => ["host2"]}], executed_action())
@@ -164,8 +154,8 @@ service_is_started_on_a_host_by_default() ->
 
 %% @private
 service_is_stopped_on_a_host() ->
-    [{title("stopped on a host", Path), fun() ->
-        in_cluster(ClusterType),
+    [{middleware_test_utils:title("stopped on a host", Path), fun() ->
+        middleware_test_utils:in_cluster(ClusterType),
         executor_returns(step_done(Service, stop, [{"host2", ok}])),
         ?assertEqual(
             ok,
@@ -189,8 +179,8 @@ failed_stop_is_reported_with_its_host() ->
 
 %% @private
 service_on_an_unknown_host_is_not_started() ->
-    [{title("start on an unknown host", Path), fun() ->
-        in_cluster(ClusterType),
+    [{middleware_test_utils:title("start on an unknown host", Path), fun() ->
+        middleware_test_utils:in_cluster(ClusterType),
         ?assertEqual(
             ?ERROR_NOT_FOUND,
             middleware_test_utils:patch(on_host(Path, <<"host9">>), ?ADMIN, #{})
@@ -200,8 +190,8 @@ service_on_an_unknown_host_is_not_started() ->
 
 %% @private
 new_instances_are_scheduled() ->
-    [{title("new instances", Path), fun() ->
-        in_cluster(ClusterType),
+    [{middleware_test_utils:title("new instances", Path), fun() ->
+        middleware_test_utils:in_cluster(ClusterType),
         {Body, Action, Ctx} = new_instances(Service),
         task_is_started(),
         ?assertEqual(?TASK_STARTED, middleware_test_utils:post(Path, ?ADMIN, Body)),
@@ -231,8 +221,8 @@ ones3_is_added_without_a_port() ->
 
 %% @private
 instances_are_not_added_to_a_host_that_has_the_service() ->
-    [{title("new instance on a host that has one", Path), fun() ->
-        in_cluster(ClusterType),
+    [{middleware_test_utils:title("new instance on a host that has one", Path), fun() ->
+        middleware_test_utils:in_cluster(ClusterType),
         {Body, _Action, _Ctx} = new_instances(Service),
         ?assertEqual(
             ?ERROR_ALREADY_EXISTS,
@@ -245,8 +235,8 @@ instances_are_not_added_to_a_host_that_has_the_service() ->
 
 %% @private
 nagios_report_is_returned() ->
-    [{title("nagios report", Path), fun() ->
-        in_cluster(ClusterType),
+    [{middleware_test_utils:title("nagios report", Path), fun() ->
+        middleware_test_utils:in_cluster(ClusterType),
         executor_returns(step_done(Worker, get_nagios_response, [{"host1", ?NAGIOS_RESPONSE}])),
         ?assertEqual(
             {ok, #rest_resp{
@@ -260,8 +250,8 @@ nagios_report_is_returned() ->
 
 %% @private
 nagios_report_of_a_worker_without_hosts_is_not_found() ->
-    [{title("nagios report of a worker without hosts", Path), fun() ->
-        in_cluster(ClusterType),
+    [{middleware_test_utils:title("nagios report of a worker without hosts", Path), fun() ->
+        middleware_test_utils:in_cluster(ClusterType),
         meck:expect(service, get_hosts, fun(Service) when Service == Worker -> [] end),
         ?assertEqual(?ERROR_NOT_FOUND, middleware_test_utils:get(Path, ?MEMBER))
     end} || {ClusterType, Worker, Path} <- ?NAGIOS_REPORTS].
@@ -269,8 +259,8 @@ nagios_report_of_a_worker_without_hosts_is_not_found() ->
 
 %% @private
 nagios_report_of_a_worker_that_fails_is_unavailable() ->
-    [{title("nagios report of a worker that fails", Path), fun() ->
-        in_cluster(ClusterType),
+    [{middleware_test_utils:title("nagios report of a worker that fails", Path), fun() ->
+        middleware_test_utils:in_cluster(ClusterType),
         executor_returns(
             step_failed(Worker, get_nagios_response, [{"host1", ?ERROR_TIMEOUT}])
         ),
@@ -281,9 +271,8 @@ nagios_report_of_a_worker_that_fails_is_unavailable() ->
 %% @private
 every_endpoint_is_served_while_the_services_are_down() ->
     [{title("services down", Method, Path), fun() ->
-        in_cluster(ClusterType),
-        meck:expect(service, is_healthy, fun(_Service) -> false end),
-        meck:expect(service, all_healthy_ignoring_ones3, fun() -> false end),
+        middleware_test_utils:in_cluster(ClusterType),
+        middleware_test_utils:services_are_down(),
         executor_answers_every_action(),
         ?assertNotMatch(
             {error, _}, middleware_test_utils:request(Method, Path, ?ROOT_CLIENT)
@@ -309,19 +298,12 @@ reset() ->
     Handlers = handlers(),
     middleware_test_utils:reset(Handlers),
     meck:reset(service_oneprovider),
-    lists:foreach(fun(Handler) ->
-        meck:expect(Handler, process, fun(State) -> meck:passthrough([State]) end)
-    end, Handlers),
+    middleware_test_utils:process_runs(Handlers),
     meck:expect(service_oneprovider, is_registered, fun() -> true end),
     meck:expect(service, get_hosts, fun(_Service) -> ?HOSTS end),
     meck:expect(service, has_host, fun(_Service, Host) -> lists:member(Host, ?HOSTS) end),
     meck:expect(service, apply_sync, fun(_, _, _) -> error(action_not_announced) end),
     meck:expect(service, apply_async, fun(_, _, _) -> error(action_not_announced) end).
-
-
-%% @private
-in_cluster(ClusterType) ->
-    onepanel_env:set(cluster_type, ClusterType).
 
 
 %% @private
@@ -434,28 +416,21 @@ on_host(Path, Host) ->
 
 %% @private
 handlers() ->
-    lists:usort([middleware_test_utils:handler_of(RestReq) || {_Route, RestReq} <- routes()]).
+    middleware_test_utils:handlers_of(routes()).
 
 
 %% @private
 %% Every endpoint of the services, with a host of the service in place of the
 %% binding of its path.
 endpoints() ->
-    [{ClusterType, Method, binary:replace(Path, <<":host">>, <<"host1">>)}
-        || {{ClusterType, Method, Path}, _RestReq} <- routes()].
+    middleware_test_utils:endpoints_of(routes(), #{<<"host">> => <<"host1">>}).
 
 
 %% @private
 routes() ->
-    [Route || Route = {_, #rest_req{b_gri = #b_gri{type = onp_service}}}
-        <- middleware_test_utils:routes()].
-
-
-%% @private
-title(What, Path) ->
-    lists:flatten(io_lib:format("~ts: ~ts", [What, Path])).
+    middleware_test_utils:routes_of({gri_type, onp_service}).
 
 
 %% @private
 title(What, Method, Path) ->
-    lists:flatten(io_lib:format("~ts: ~ts ~ts", [What, Method, Path])).
+    middleware_test_utils:title(What, {Method, Path}).

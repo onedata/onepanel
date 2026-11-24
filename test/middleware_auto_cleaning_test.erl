@@ -60,8 +60,10 @@ auto_cleaning_test_() ->
         fun reports_are_listed_from_the_first_one_by_default/0,
         fun report_is_returned/0
     ]
-    ++ every_endpoint_needs_op_worker_healthy()
-    ++ every_endpoint_needs_the_other_services_healthy()
+    ++ middleware_test_utils:every_endpoint_needs_healthy(?SERVICE_OPW, ?ENDPOINTS, #{})
+    ++ middleware_test_utils:every_endpoint_needs_healthy(
+        all_healthy_ignoring_ones3, ?ENDPOINTS, #{}
+    )
     }}.
 
 
@@ -129,7 +131,7 @@ started_cleaning_is_answered_with_its_report() ->
 
 
 cleaning_begun_by_op_worker_is_answered_with_its_report() ->
-    process_runs(?START_HANDLER),
+    middleware_test_utils:process_runs([?START_HANDLER]),
     executor_answers_the_start_with({ok, <<"report1">>}),
     ?assertMatch(
         {ok, #rest_resp{code = ?HTTP_202_ACCEPTED, body = #{<<"reportId">> := <<"report1">>}}},
@@ -144,7 +146,7 @@ cleaning_begun_by_op_worker_is_answered_with_its_report() ->
 %% Op-worker finds a cleaning needless when there is nothing to clean or one
 %% already runs: no report begins.
 cleaning_needless_to_op_worker_is_answered_without_a_report() ->
-    process_runs(?START_HANDLER),
+    middleware_test_utils:process_runs([?START_HANDLER]),
     executor_answers_the_start_with(no_need),
     ?assertEqual(ok, start_cleaning()).
 
@@ -189,28 +191,6 @@ report_is_returned() ->
     ).
 
 
-%% @private
-every_endpoint_needs_op_worker_healthy() ->
-    [{title("op-worker down", Endpoint), fun() ->
-        meck:expect(service, is_healthy, fun(?SERVICE_OPW) -> false end),
-        ?assertEqual(
-            ?ERR_SERVICE_UNAVAILABLE,
-            middleware_test_utils:request(Method, Path, ?ROOT_CLIENT)
-        )
-    end} || Endpoint = {Method, Path} <- ?ENDPOINTS].
-
-
-%% @private
-every_endpoint_needs_the_other_services_healthy() ->
-    [{title("another service down", Endpoint), fun() ->
-        meck:expect(service, all_healthy_ignoring_ones3, fun() -> false end),
-        ?assertEqual(
-            ?ERR_SERVICE_UNAVAILABLE,
-            middleware_test_utils:request(Method, Path, ?ROOT_CLIENT)
-        )
-    end} || Endpoint = {Method, Path} <- ?ENDPOINTS].
-
-
 %%%===================================================================
 %%% Internal functions
 %%%===================================================================
@@ -234,12 +214,6 @@ start_cleaning() ->
 
 
 %% @private
-%% Lets the handler's own process/1 run in place of the mock that reset/0 sets.
-process_runs(Handler) ->
-    meck:expect(Handler, process, fun(State) -> meck:passthrough([State]) end).
-
-
-%% @private
 %% What the executor returns for the start of a cleaning whose one step gave
 %% the result on the host of the test.
 executor_answers_the_start_with(Result) ->
@@ -251,8 +225,3 @@ executor_answers_the_start_with(Result) ->
         },
         #action_end{service = ?SERVICE_OP, action = start_auto_cleaning, result = ok}
     ] end).
-
-
-%% @private
-title(Condition, {Method, Path}) ->
-    lists:flatten(io_lib:format("~ts: ~ts ~ts", [Condition, Method, Path])).

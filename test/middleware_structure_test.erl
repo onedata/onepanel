@@ -58,7 +58,7 @@ every_binding_of_a_route_has_its_segment_in_the_path_test() ->
 
 handler_routed_in_one_cluster_type_refuses_the_other_test_() ->
     [{"in " ++ atom_to_list(OtherType), fun() ->
-        onepanel_env:set(cluster_type, OtherType),
+        middleware_test_utils:in_cluster(OtherType),
         ?assertEqual([], [Handler || {Handler, RestReq} <- routed_only_in(ClusterType, OtherType),
             Handler:supported_interfaces(any_req_ctx(RestReq)) /= false])
     end} || {ClusterType, OtherType} <- [{oneprovider, onezone}, {onezone, oneprovider}]].

@@ -21,14 +21,6 @@
 -include("names.hrl").
 -include_lib("ctool/include/onedata.hrl").
 
--define(CLUSTER_TYPES, [oneprovider, onezone]).
-
-%% A test that in_each_cluster/1 runs, with its name for the title.
--define(TEST(Name), {??Name, fun Name/0}).
-
--define(REST_AUTH, {token, <<"access token of the member">>}).
--define(RPC_AUTH, {user, <<"member1">>}).
-
 -define(MOCKED_WITH_PASSTHROUGH, [onepanel_deployment, service_oneprovider]).
 -define(MOCKED_WHOLE, [oz_endpoint, oz_worker_rpc]).
 
@@ -123,7 +115,7 @@ cluster_test_() ->
             fun invite_token_is_created_by_onezone_for_the_provider/0,
             fun invite_token_is_created_by_the_worker_of_a_onezone/0
         ]
-        ++ in_each_cluster([
+        ++ middleware_test_utils:in_each_cluster([
             ?TEST(details_read_of_the_cluster_are_remembered),
             ?TEST(remembered_details_are_returned_when_onezone_refuses),
             ?TEST(remembered_details_are_returned_when_onezone_cannot_be_asked),
@@ -138,8 +130,8 @@ cluster_test_() ->
         ++ asking_onezone_needs_a_connection_to_it()
         ++ cluster_of_an_unregistered_provider_is_not_found()
         ++ cluster_of_an_undeployed_onezone_is_not_found()
-        ++ asking_onezone_needs_its_worker_healthy()
-        ++ asking_onezone_needs_its_other_services_healthy()
+        ++ asking_onezone_needs_its_services_healthy(?SERVICE_OZW)
+        ++ asking_onezone_needs_its_services_healthy(all_healthy_ignoring_ones3)
         ++ every_endpoint_of_a_oneprovider_is_served_while_the_services_are_down()
         ++ [fun cluster_of_a_onezone_is_described_while_its_services_are_down/0]
     }}.
@@ -150,14 +142,18 @@ cluster_test_() ->
 %% isn't checked here.
 cluster_of_a_oneprovider_is_described_by_onezone() ->
     ?assertEqual(cluster(?PROVIDER_ID), model_keys(current_cluster())),
-    ?assertEqual([[provider, "/clusters/provider1", get, <<>>]], requests_to_onezone()).
+    ?assertEqual(
+        [[provider, "/clusters/provider1", get, <<>>]],
+        middleware_test_utils:requests_to_onezone()
+    ).
 
 
 cluster_of_a_onezone_is_described_by_its_worker() ->
-    in_cluster(onezone),
+    middleware_test_utils:in_cluster(onezone),
     ?assertEqual(cluster(?ONEZONE_CLUSTER_ID), current_cluster()),
     ?assertEqual(
-        [{get_protected_cluster_data, [?ROOT, ?ONEZONE_CLUSTER_ID]}], calls(oz_worker_rpc)
+        [{get_protected_cluster_data, [?ROOT, ?ONEZONE_CLUSTER_ID]}],
+        middleware_test_utils:calls(oz_worker_rpc)
     ).
 
 
@@ -173,13 +169,13 @@ details_read_of_the_cluster_are_remembered() ->
 remembered_details_are_returned_when_onezone_refuses() ->
     details_are_remembered(),
     onezone_refuses(?ERR_FORBIDDEN),
-    ?assertEqual(json(?REMEMBERED), current_cluster()).
+    ?assertEqual(middleware_test_utils:json(?REMEMBERED), current_cluster()).
 
 
 remembered_details_are_returned_when_onezone_cannot_be_asked() ->
     details_are_remembered(),
     asking_onezone_crashes(),
-    ?assertEqual(json(?REMEMBERED), current_cluster()).
+    ?assertEqual(middleware_test_utils:json(?REMEMBERED), current_cluster()).
 
 
 %% Which error the client gets isn't checked: the panel answers with a
@@ -188,28 +184,30 @@ details_neither_read_nor_remembered_fail() ->
     onezone_refuses(?ERR_FORBIDDEN),
     ?assertMatch(
         {error, _},
-        without_logging(fun() -> middleware_test_utils:get(?CLUSTER_PATH, member([])) end)
+        middleware_test_utils:without_logging(fun() ->
+            middleware_test_utils:get(?CLUSTER_PATH, middleware_test_utils:member([]))
+        end)
     ).
 
 
 members_are_counted_by_onezone() ->
-    ?assertEqual(?SUMMARY, members_summary(member([?CLUSTER_VIEW]))),
+    ?assertEqual(?SUMMARY, members_summary(middleware_test_utils:member([?CLUSTER_VIEW]))),
     ?assertEqual(
         lists:sort([[?REST_AUTH, "/clusters/provider1/" ++ Members, get, <<>>]
             || Members <- ["users", "effective_users", "groups", "effective_groups"]]),
-        lists:sort(requests_to_onezone())
+        lists:sort(middleware_test_utils:requests_to_onezone())
     ).
 
 
 members_are_counted_by_the_worker_of_a_onezone() ->
-    in_cluster(onezone),
-    ?assertEqual(?SUMMARY, members_summary(member([?CLUSTER_VIEW]))),
+    middleware_test_utils:in_cluster(onezone),
+    ?assertEqual(?SUMMARY, members_summary(middleware_test_utils:member([?CLUSTER_VIEW]))),
     ?assertEqual(
         lists:sort([{Asked, [?RPC_AUTH, ?ONEZONE_CLUSTER_ID]} || Asked <- [
             cluster_logic_get_users, cluster_logic_get_eff_users,
             cluster_logic_get_groups, cluster_logic_get_eff_groups
         ]]),
-        lists:sort(calls(oz_worker_rpc))
+        lists:sort(middleware_test_utils:calls(oz_worker_rpc))
     ).
 
 
@@ -222,14 +220,18 @@ members_are_counted_for_root_as_the_panel_itself() ->
 %% passes Onezone's refusal on as 403, and the API's description names 404.
 another_cluster_is_described_by_onezone() ->
     ?assertEqual(cluster(?ANOTHER_CLUSTER), model_keys(another_cluster())),
-    ?assertEqual([[?REST_AUTH, "/clusters/cluster2", get, <<>>]], requests_to_onezone()).
+    ?assertEqual(
+        [[?REST_AUTH, "/clusters/cluster2", get, <<>>]],
+        middleware_test_utils:requests_to_onezone()
+    ).
 
 
 another_cluster_is_described_by_the_worker_of_a_onezone() ->
-    in_cluster(onezone),
+    middleware_test_utils:in_cluster(onezone),
     ?assertEqual(cluster(?ANOTHER_CLUSTER), another_cluster()),
     ?assertEqual(
-        [{get_protected_cluster_data, [?RPC_AUTH, ?ANOTHER_CLUSTER]}], calls(oz_worker_rpc)
+        [{get_protected_cluster_data, [?RPC_AUTH, ?ANOTHER_CLUSTER]}],
+        middleware_test_utils:calls(oz_worker_rpc)
     ).
 
 
@@ -238,18 +240,24 @@ another_cluster_is_not_described_to_root() ->
         ?ERROR_NOT_FOUND,
         middleware_test_utils:get(?ANOTHER_CLUSTER_PATH, rest_auth:root_client())
     ),
-    ?assertEqual({[], []}, {requests_to_onezone(), calls(oz_worker_rpc)}).
+    ?assertEqual(
+        {[], []},
+        {middleware_test_utils:requests_to_onezone(), middleware_test_utils:calls(oz_worker_rpc)}
+    ).
 
 
 unknown_cluster_is_not_found() ->
     onezone_refuses(?ERROR_NOT_FOUND),
-    ?assertEqual(?ERROR_NOT_FOUND, middleware_test_utils:get(?ANOTHER_CLUSTER_PATH, member([]))).
+    ?assertEqual(
+        ?ERROR_NOT_FOUND,
+        middleware_test_utils:get(?ANOTHER_CLUSTER_PATH, middleware_test_utils:member([]))
+    ).
 
 
 %% The privileges that the token gives aren't checked.
 invite_token_is_created_by_onezone_for_the_provider() ->
-    ?assertEqual(#{<<"token">> => ?SERIALIZED_TOKEN}, invite_token(member())),
-    [[Auth, Urn, Method, Body]] = requests_to_onezone(),
+    ?assertEqual(#{<<"token">> => ?SERIALIZED_TOKEN}, invite_token(middleware_test_utils:member())),
+    [[Auth, Urn, Method, Body]] = middleware_test_utils:requests_to_onezone(),
     ?assertEqual({provider, "/provider/tokens/named", post}, {Auth, Urn, Method}),
     #{<<"name">> := Name, <<"type">> := Type, <<"usageLimit">> := UsageLimit} =
         json_utils:decode(Body),
@@ -265,93 +273,90 @@ invite_token_is_created_by_onezone_for_the_provider() ->
 
 
 invite_token_is_created_by_the_worker_of_a_onezone() ->
-    in_cluster(onezone),
+    middleware_test_utils:in_cluster(onezone),
     {ok, Serialized} = tokens:serialize(token_of_the_worker()),
-    ?assertEqual(#{<<"token">> => Serialized}, invite_token(member())),
+    ?assertEqual(#{<<"token">> => Serialized}, invite_token(middleware_test_utils:member())),
     ?assertEqual(
-        [{cluster_logic_create_invite_token_to_onezone_for_admin, []}], calls(oz_worker_rpc)
+        [{cluster_logic_create_invite_token_to_onezone_for_admin, []}],
+        middleware_test_utils:calls(oz_worker_rpc)
     ).
 
 
 %% @private
 refusal_of_onezone_is_passed_on() ->
-    [{title(title("refused by Onezone", Endpoint), ClusterType), fun() ->
-        in_cluster(ClusterType),
+    [{middleware_test_utils:title(
+        middleware_test_utils:title("refused by Onezone", Endpoint), ClusterType
+    ), fun() ->
+        middleware_test_utils:in_cluster(ClusterType),
         onezone_refuses(?ERR_FORBIDDEN),
-        ?assertEqual(?ERR_FORBIDDEN, middleware_test_utils:request(Method, Path, member()))
+        ?assertEqual(
+            ?ERR_FORBIDDEN,
+            middleware_test_utils:request(Method, Path, middleware_test_utils:member())
+        )
     end} || Endpoint = {Method, Path} <- ?REFUSED_AS_ONEZONE_REFUSES,
         ClusterType <- ?CLUSTER_TYPES].
 
 
 %% @private
 asking_onezone_needs_a_connection_to_it() ->
-    [{title("no connection to Onezone", Endpoint), fun() ->
+    [{middleware_test_utils:title("no connection to Onezone", Endpoint), fun() ->
         meck:expect(oz_endpoint, request, fun(_Auth, _Urn, _Method, _Body) ->
             {error, econnrefused}
         end),
         ?assertEqual(
             ?ERR_NO_CONNECTION_TO_ONEZONE(?ZONE_DOMAIN),
-            middleware_test_utils:request(Method, Path, member())
+            middleware_test_utils:request(Method, Path, middleware_test_utils:member())
         )
     end} || Endpoint = {Method, Path} <- ?ASKING_ONEZONE].
 
 
 %% @private
 cluster_of_an_unregistered_provider_is_not_found() ->
-    [{title("unregistered", Endpoint), fun() ->
+    [{middleware_test_utils:title("unregistered", Endpoint), fun() ->
         meck:expect(service_oneprovider, is_registered, fun() -> false end),
-        ?assertEqual(?ERROR_NOT_FOUND, middleware_test_utils:request(Method, Path, member())),
-        ?assertEqual([], requests_to_onezone())
+        ?assertEqual(
+            ?ERROR_NOT_FOUND,
+            middleware_test_utils:request(Method, Path, middleware_test_utils:member())
+        ),
+        ?assertEqual([], middleware_test_utils:requests_to_onezone())
     end} || Endpoint = {Method, Path} <- ?OF_THIS_CLUSTER].
 
 
 %% @private
 %% Every marker of the deployment's progress is set but the cluster's.
 cluster_of_an_undeployed_onezone_is_not_found() ->
-    [{title("not deployed", Endpoint), fun() ->
-        in_cluster(onezone),
+    [{middleware_test_utils:title("not deployed", Endpoint), fun() ->
+        middleware_test_utils:in_cluster(onezone),
         meck:expect(onepanel_deployment, is_set, fun(Marker) -> Marker /= ?PROGRESS_CLUSTER end),
-        ?assertEqual(?ERROR_NOT_FOUND, middleware_test_utils:request(Method, Path, member())),
-        ?assertEqual([], calls(oz_worker_rpc))
+        ?assertEqual(
+            ?ERROR_NOT_FOUND,
+            middleware_test_utils:request(Method, Path, middleware_test_utils:member())
+        ),
+        ?assertEqual([], middleware_test_utils:calls(oz_worker_rpc))
     end} || Endpoint = {Method, Path} <- ?OF_THIS_CLUSTER].
 
 
 %% @private
-asking_onezone_needs_its_worker_healthy() ->
-    [{title("oz-worker down", Endpoint), fun() ->
-        in_cluster(onezone),
-        meck:expect(service, is_healthy, fun(?SERVICE_OZW) -> false end),
-        ?assertEqual(
-            ?ERR_SERVICE_UNAVAILABLE, middleware_test_utils:request(Method, Path, member())
-        )
-    end} || Endpoint = {Method, Path} <- ?ASKING_ONEZONE].
-
-
-%% @private
-asking_onezone_needs_its_other_services_healthy() ->
-    [{title("another service down", Endpoint), fun() ->
-        in_cluster(onezone),
-        meck:expect(service, all_healthy_ignoring_ones3, fun() -> false end),
-        ?assertEqual(
-            ?ERR_SERVICE_UNAVAILABLE, middleware_test_utils:request(Method, Path, member())
-        )
-    end} || Endpoint = {Method, Path} <- ?ASKING_ONEZONE].
+asking_onezone_needs_its_services_healthy(Requirement) ->
+    middleware_test_utils:every_endpoint_needs_healthy(Requirement, ?ASKING_ONEZONE, #{
+        cluster_type => onezone, client => fun middleware_test_utils:member/0
+    }).
 
 
 %% @private
 every_endpoint_of_a_oneprovider_is_served_while_the_services_are_down() ->
-    [{title("services down", Endpoint), fun() ->
-        services_are_down(),
+    [{middleware_test_utils:title("services down", Endpoint), fun() ->
+        middleware_test_utils:services_are_down(),
         ?assertMatch(
             {ok, #rest_resp{code = ?HTTP_200_OK}},
-            middleware_test_utils:request(Method, Path, member())
+            middleware_test_utils:request(Method, Path, middleware_test_utils:member())
         )
     end} || Endpoint = {Method, Path} <- [{'GET', ?CLUSTER_PATH} | ?ASKING_ONEZONE]].
 
 
 cluster_of_a_onezone_is_described_while_its_services_are_down() ->
-    in_cluster(onezone),
-    services_are_down(),
+    middleware_test_utils:in_cluster(onezone),
+    middleware_test_utils:services_are_down(),
     ?assertEqual(cluster(?ONEZONE_CLUSTER_ID), current_cluster()).
 
 
@@ -376,9 +381,7 @@ reset() ->
     Handlers = handlers(),
     middleware_test_utils:reset(Handlers),
     meck:reset(?MOCKED_WITH_PASSTHROUGH ++ ?MOCKED_WHOLE),
-    lists:foreach(fun(Handler) ->
-        meck:expect(Handler, process, fun(State) -> meck:passthrough([State]) end)
-    end, Handlers),
+    middleware_test_utils:process_runs(Handlers),
 
     meck:expect(service_oneprovider, is_registered, fun() -> true end),
     meck:expect(service_oneprovider, get_id, fun() -> ?PROVIDER_ID end),
@@ -454,40 +457,8 @@ details_are_remembered() ->
 %% @private
 %% The service whose context got details of the cluster, and the details.
 remembered_details() ->
-    [[Service, #{cluster := Details}]] = calls_of(service, update_ctx),
-    {Service, json(Details)}.
-
-
-%% @private
-%% Makes a request whose failure the panel logs, without the log's entry
-%% among the results of the tests.
-without_logging(Request) ->
-    #{level := Level} = logger:get_primary_config(),
-    logger:set_primary_config(level, none),
-    try
-        Request()
-    after
-        logger:set_primary_config(level, Level)
-    end.
-
-
-%% @private
-services_are_down() ->
-    meck:expect(service, is_healthy, fun(_Service) -> false end),
-    meck:expect(service, all_healthy_ignoring_ones3, fun() -> false end).
-
-
-%% @private
-in_each_cluster(Tests) ->
-    [{title(Name, ClusterType), fun() ->
-        in_cluster(ClusterType),
-        Test()
-    end} || {Name, Test} <- Tests, ClusterType <- ?CLUSTER_TYPES].
-
-
-%% @private
-in_cluster(ClusterType) ->
-    onepanel_env:set(cluster_type, ClusterType).
+    [[Service, #{cluster := Details}]] = middleware_test_utils:calls_of(service, update_ctx),
+    {Service, middleware_test_utils:json(Details)}.
 
 
 %% @private
@@ -543,28 +514,6 @@ token_of_the_worker() ->
 
 
 %% @private
-%% A member of the cluster with every privilege of a cluster: which of them
-%% an endpoint asks for is the matter of the table of who may call it.
-member() ->
-    member(privileges:cluster_admin()).
-
-
-%% @private
-%% A member of the cluster with the credentials that the panel of the test's
-%% cluster type takes to Onezone.
-member(Privileges) ->
-    (?MEMBER_CLIENT(Privileges))#client{zone_credentials = credentials_of_a_member()}.
-
-
-%% @private
-credentials_of_a_member() ->
-    case onepanel_env:get_cluster_type() of
-        oneprovider -> {rest, ?REST_AUTH};
-        onezone -> {rpc, ?RPC_AUTH}
-    end.
-
-
-%% @private
 %% What the panel of the test's cluster type shows Onezone as itself.
 credentials_of_the_panel() ->
     case onepanel_env:get_cluster_type() of
@@ -578,29 +527,33 @@ credentials_of_the_panel() ->
 %% its worker.
 credentials_shown_to_onezone() ->
     lists:usort(
-        [Auth || [Auth | _] <- requests_to_onezone()]
-        ++ [Auth || {_Asked, [Auth | _]} <- calls(oz_worker_rpc)]
+        [Auth || [Auth | _] <- middleware_test_utils:requests_to_onezone()]
+        ++ [Auth || {_Asked, [Auth | _]} <- middleware_test_utils:calls(oz_worker_rpc)]
     ).
 
 
 %% @private
 current_cluster() ->
-    json_body(middleware_test_utils:get(?CLUSTER_PATH, member([]))).
+    middleware_test_utils:json_body(
+        middleware_test_utils:get(?CLUSTER_PATH, middleware_test_utils:member([]))
+    ).
 
 
 %% @private
 members_summary(Client) ->
-    json_body(middleware_test_utils:get(?SUMMARY_PATH, Client)).
+    middleware_test_utils:json_body(middleware_test_utils:get(?SUMMARY_PATH, Client)).
 
 
 %% @private
 another_cluster() ->
-    json_body(middleware_test_utils:get(?ANOTHER_CLUSTER_PATH, member([]))).
+    middleware_test_utils:json_body(
+        middleware_test_utils:get(?ANOTHER_CLUSTER_PATH, middleware_test_utils:member([]))
+    ).
 
 
 %% @private
 invite_token(Client) ->
-    json_body(middleware_test_utils:post(?TOKEN_PATH, Client, #{})).
+    middleware_test_utils:json_body(middleware_test_utils:post(?TOKEN_PATH, Client, #{})).
 
 
 %% @private
@@ -609,45 +562,5 @@ model_keys(Details) ->
 
 
 %% @private
-requests_to_onezone() ->
-    calls_of(oz_endpoint, request).
-
-
-%% @private
-%% The arguments of the calls of a mocked function, in order.
-calls_of(Module, Function) ->
-    [Args || {Called, Args} <- calls(Module), Called == Function].
-
-
-%% @private
-%% The calls of a mocked module, in order, those that failed too.
-calls(Module) ->
-    lists:map(fun
-        ({_Pid, {_Module, Function, Args}, _Result}) -> {Function, Args};
-        ({_Pid, {_Module, Function, Args}, _Class, _Reason, _Stacktrace}) -> {Function, Args}
-    end, meck:history(Module)).
-
-
-%% @private
-%% The body of a successful answer as its client reads it.
-json_body({ok, #rest_resp{code = ?HTTP_200_OK, body = Body}}) ->
-    json(Body).
-
-
-%% @private
-json(Term) ->
-    json_utils:decode(json_utils:encode(Term)).
-
-
-%% @private
 handlers() ->
-    lists:usort([middleware_test_utils:handler_of(RestReq)
-        || {_Route, RestReq = #rest_req{b_gri = #b_gri{type = onp_cluster}}}
-            <- middleware_test_utils:routes()]).
-
-
-%% @private
-title(What, {Method, Path}) ->
-    lists:flatten(io_lib:format("~ts: ~ts ~ts", [What, Method, Path]));
-title(What, Detail) ->
-    lists:flatten(io_lib:format("~ts: ~ts", [What, Detail])).
+    middleware_test_utils:handlers_of(middleware_test_utils:routes_of({gri_type, onp_cluster})).

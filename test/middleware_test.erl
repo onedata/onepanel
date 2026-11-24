@@ -115,7 +115,7 @@ request_that_no_handler_serves_is_not_supported() ->
 
 
 request_in_a_cluster_type_that_the_handler_refuses_is_not_supported() ->
-    onepanel_env:set(cluster_type, onezone),
+    middleware_test_utils:in_cluster(onezone),
     ?assertEqual(?ERROR_NOT_SUPPORTED, middleware:handle(#onp_req_ctx{
         interface = rest,
         operation = create,

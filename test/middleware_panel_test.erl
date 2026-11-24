@@ -23,14 +23,6 @@
 -include("modules/onepanel_dns.hrl").
 -include("service.hrl").
 
--define(CLUSTER_TYPES, [oneprovider, onezone]).
-
-%% A test that in_each_cluster/1 runs, with its name for the title.
--define(TEST(Name), {??Name, fun Name/0}).
-
--define(MEMBER, ?MEMBER_CLIENT([])).
--define(ADMIN, ?MEMBER_CLIENT([?CLUSTER_UPDATE])).
-
 -define(MOCKED_MODULES, [
     authorization_nonce, hosts, nodes, onepanel, onepanel_deployment, onepanel_kv, onepanel_rpc,
     service_oneprovider, service_ones3, service_oz_worker
@@ -62,6 +54,7 @@
 -define(NEW_PASSPHRASE, <<"another passphrase">>).
 -define(SHORT_PASSPHRASE, <<"short">>).
 -define(PASSPHRASE_PATH, <<"/emergency_passphrase">>).
+-define(SET_PASSPHRASE_HANDLER, panel_emergency_passphrase_create_middleware_handler).
 %% Where setup/0 keeps the hash of ?PASSPHRASE, computed once.
 -define(PASSPHRASE_HASH_KEY, {?MODULE, passphrase_hash}).
 
@@ -77,7 +70,6 @@
 ]).
 -define(ALL_MARKERS, [?PROGRESS_READY, ?PROGRESS_STORAGE_SETUP | [M || {_, M} <- ?MARKERS]]).
 
--define(TASK_ID, <<"task1">>).
 -define(TASK_PATH, <<"/tasks/task1">>).
 
 -define(DNS_CHECK_RESULT, #{
@@ -134,7 +126,7 @@ panel_test_() ->
             fun progress_of_a_oneprovider_has_the_marker_of_its_storages/0,
             fun progress_of_a_onezone_has_the_common_markers_only/0
         ]
-        ++ in_each_cluster([
+        ++ middleware_test_utils:in_each_cluster([
             ?TEST(configuration_tells_that_the_cluster_is_not_deployed),
             ?TEST(cookie_of_the_node_is_returned),
             ?TEST(panel_is_healthy_when_every_node_serves_both_listeners),
@@ -160,7 +152,6 @@ panel_test_() ->
             ?TEST(web_certificate_is_described),
             ?TEST(web_certificate_is_not_described_without_its_service),
             ?TEST(lets_encrypt_is_switched),
-            ?TEST(switching_lets_encrypt_needs_the_services_healthy),
             ?TEST(unknown_task_is_not_found),
             ?TEST(finished_task_lists_its_steps),
             ?TEST(running_task_lists_the_steps_done),
@@ -170,6 +161,7 @@ panel_test_() ->
             ?TEST(task_gone_before_it_is_read_is_not_found),
             ?TEST(test_image_is_a_png_of_one_pixel)
         ])
+        ++ switching_lets_encrypt_needs_the_services_healthy()
         ++ panel_is_not_healthy_when_a_listener_fails()
         ++ progress_tells_each_marker_apart()
         ++ every_other_endpoint_is_served_while_the_services_are_down()
@@ -251,7 +243,7 @@ configuration_is_returned_when_reading_it_fails() ->
 
 
 configuration_of_a_onezone_is_returned_to_anyone() ->
-    in_cluster(onezone),
+    middleware_test_utils:in_cluster(onezone),
     ?assertEqual(
         ?COMMON_CONFIGURATION#{
             <<"serviceType">> => <<"onezone">>,
@@ -264,7 +256,7 @@ configuration_of_a_onezone_is_returned_to_anyone() ->
 
 
 configuration_of_a_onezone_without_its_worker_has_no_details() ->
-    in_cluster(onezone),
+    middleware_test_utils:in_cluster(onezone),
     meck:expect(service_oz_worker, get_details, fun(_Ctx) -> error(worker_down) end),
     ?assertEqual(
         ?COMMON_CONFIGURATION#{
@@ -278,7 +270,7 @@ configuration_of_a_onezone_without_its_worker_has_no_details() ->
 
 
 configuration_tells_that_the_cluster_is_not_deployed() ->
-    markers_set(?ALL_MARKERS -- [?PROGRESS_READY]),
+    middleware_test_utils:markers_set(?ALL_MARKERS -- [?PROGRESS_READY]),
     ?assertEqual(false, maps:get(<<"deployed">>, configuration())).
 
 
@@ -293,14 +285,14 @@ cookie_of_the_node_is_returned() ->
 panel_is_healthy_when_every_node_serves_both_listeners() ->
     ?assertEqual(
         #{<<"status">> => <<"healthy">>},
-        json_body(middleware_test_utils:get(<<"/health">>, ?GUEST_CLIENT))
+        middleware_test_utils:json_body(middleware_test_utils:get(<<"/health">>, ?GUEST_CLIENT))
     ),
     ?assertEqual(?LISTENERS, lists:sort(listeners_checked())).
 
 
 %% @private
 panel_is_not_healthy_when_a_listener_fails() ->
-    [{title("not healthy without", Listener), fun() ->
+    [{middleware_test_utils:title("not healthy without", Listener), fun() ->
         meck:expect(onepanel_rpc, call_all, fun
             (?PANEL_NODES, Checked, healthcheck, []) when Checked == Listener ->
                 throw(server_not_responding);
@@ -404,9 +396,9 @@ invite_token_carries_a_nonce_and_the_host_that_issued_it() ->
 
 %% @private
 progress_tells_each_marker_apart() ->
-    [{title(Name, ClusterType), fun() ->
-        in_cluster(ClusterType),
-        markers_set([Marker]),
+    [{middleware_test_utils:title(Name, ClusterType), fun() ->
+        middleware_test_utils:in_cluster(ClusterType),
+        middleware_test_utils:markers_set([Marker]),
         Progress = progress(),
         ?assertEqual([Name], [Key || {Key, _} <- ?MARKERS, maps:get(Key, Progress)])
     end} || ClusterType <- ?CLUSTER_TYPES, {Name, Marker} <- ?MARKERS].
@@ -422,14 +414,14 @@ progress_of_a_oneprovider_tells_whether_it_is_registered() ->
 %% "storageSetup", the panel answers "storagesSetup".
 progress_of_a_oneprovider_has_the_marker_of_its_storages() ->
     KnownKeys = [<<"isRegistered">> | [Name || {Name, _} <- ?MARKERS]],
-    markers_set([?PROGRESS_STORAGE_SETUP]),
+    middleware_test_utils:markers_set([?PROGRESS_STORAGE_SETUP]),
     ?assertEqual([true], maps:values(maps:without(KnownKeys, progress()))),
-    markers_set([]),
+    middleware_test_utils:markers_set([]),
     ?assertEqual([false], maps:values(maps:without(KnownKeys, progress()))).
 
 
 progress_of_a_onezone_has_the_common_markers_only() ->
-    in_cluster(onezone),
+    middleware_test_utils:in_cluster(onezone),
     ?assertEqual(lists:sort([Name || {Name, _} <- ?MARKERS]), lists:sort(maps:keys(progress()))).
 
 
@@ -466,7 +458,8 @@ markers_that_are_not_modifiable_are_left_alone() ->
 dns_check_is_returned_as_json() ->
     executor_returns(step_done(worker(), dns_check, dns_check, get, ?DNS_CHECK_RESULT)),
     ?assertEqual(
-        ?DNS_CHECK_JSON, json_body(middleware_test_utils:get(<<"/dns_check">>, ?MEMBER))
+        ?DNS_CHECK_JSON,
+        middleware_test_utils:json_body(middleware_test_utils:get(<<"/dns_check">>, ?MEMBER))
     ),
     ?assertEqual([worker(), dns_check, #{force_check => false}], executed_action()).
 
@@ -483,7 +476,7 @@ dns_check_is_forced_on_request() ->
 
 
 dns_is_not_checked_before_the_cluster_is_deployed() ->
-    markers_set(?ALL_MARKERS -- [?PROGRESS_CLUSTER]),
+    middleware_test_utils:markers_set(?ALL_MARKERS -- [?PROGRESS_CLUSTER]),
     ?assertEqual(?ERROR_NOT_FOUND, middleware_test_utils:get(<<"/dns_check">>, ?MEMBER)),
     ?assertEqual(0, meck:num_calls(service, apply_sync, '_')).
 
@@ -506,7 +499,7 @@ dns_check_configuration_is_returned() ->
             <<"dnsCheckAcknowledged">> => false,
             <<"dnsServers">> => [<<"8.8.8.8">>]
         },
-        json_body(middleware_test_utils:get(?DNS_CONFIGURATION_PATH, ?MEMBER))
+        middleware_test_utils:json_body(middleware_test_utils:get(?DNS_CONFIGURATION_PATH, ?MEMBER))
     ),
     ?assertEqual([worker(), get_dns_check_configuration, #{}], executed_action()).
 
@@ -559,7 +552,7 @@ web_certificate_is_described() ->
             <<"status">> => <<"valid">>,
             <<"lastRenewalFailure">> => null
         },
-        json_body(middleware_test_utils:get(<<"/web_cert">>, ?MEMBER))
+        middleware_test_utils:json_body(middleware_test_utils:get(<<"/web_cert">>, ?MEMBER))
     ),
     ?assertEqual([?SERVICE_LE, get_details, #{}], executed_action()).
 
@@ -584,26 +577,24 @@ lets_encrypt_is_switched() ->
     end, [true, false]).
 
 
+%% @private
 switching_lets_encrypt_needs_the_services_healthy() ->
-    meck:expect(service, all_healthy_ignoring_ones3, fun() -> false end),
-    ?assertEqual(
-        ?ERR_SERVICE_UNAVAILABLE,
-        middleware_test_utils:request('PATCH', <<"/web_cert">>, ?ROOT_CLIENT)
-    ).
+    middleware_test_utils:every_endpoint_needs_healthy(all_healthy_ignoring_ones3, [
+        {ClusterType, 'PATCH', <<"/web_cert">>} || ClusterType <- ?CLUSTER_TYPES
+    ], #{}).
 
 
 %% @private
 every_other_endpoint_is_served_while_the_services_are_down() ->
     [{title(Method, Path, ClusterType), fun() ->
-        in_cluster(ClusterType),
-        meck:expect(service, is_healthy, fun(_Service) -> false end),
-        meck:expect(service, all_healthy_ignoring_ones3, fun() -> false end),
+        middleware_test_utils:in_cluster(ClusterType),
+        middleware_test_utils:services_are_down(),
         executor_answers_every_action(),
         task_has([#action_end{service = ?SERVICE_PANEL, action = deploy, result = ok}], 0),
-        ?assertNotMatch(
-            ?ERR_SERVICE_UNAVAILABLE,
-            middleware_test_utils:request(Method, Path, ?ROOT_CLIENT)
-        )
+        % the passphrases of a body that the spec accepts are neither the current one nor
+        % long enough
+        middleware_test_utils:mock_process(?SET_PASSPHRASE_HANDLER, ok),
+        ?assertNotMatch({error, _}, middleware_test_utils:request(Method, Path, ?ROOT_CLIENT))
     end} || {ClusterType, Method, Path} <- endpoints(),
         {Method, Path} /= {'PATCH', <<"/web_cert">>}].
 
@@ -625,7 +616,7 @@ finished_task_lists_its_steps() ->
             <<"steps">> => [<<"module1:function1">>, <<"module2:function2">>],
             <<"totalSteps">> => 2
         },
-        json_body(middleware_test_utils:get(?TASK_PATH, ?MEMBER))
+        middleware_test_utils:json_body(middleware_test_utils:get(?TASK_PATH, ?MEMBER))
     ).
 
 
@@ -637,7 +628,7 @@ running_task_lists_the_steps_done() ->
             <<"steps">> => [<<"module1:function1">>],
             <<"totalSteps">> => 2
         },
-        json_body(middleware_test_utils:get(?TASK_PATH, ?MEMBER))
+        middleware_test_utils:json_body(middleware_test_utils:get(?TASK_PATH, ?MEMBER))
     ).
 
 
@@ -657,7 +648,7 @@ failed_task_tells_its_error() ->
                 <<"details">> := #{<<"hostnames">> := [<<"host1">>]}
             }
         },
-        json_body(middleware_test_utils:get(?TASK_PATH, ?MEMBER))
+        middleware_test_utils:json_body(middleware_test_utils:get(?TASK_PATH, ?MEMBER))
     ).
 
 
@@ -683,7 +674,7 @@ task_tells_the_error_of_the_client_before_that_of_the_server() ->
                 }
             }
         },
-        json_body(middleware_test_utils:get(?TASK_PATH, ?MEMBER))
+        middleware_test_utils:json_body(middleware_test_utils:get(?TASK_PATH, ?MEMBER))
     ).
 
 
@@ -698,7 +689,7 @@ action_failed_before_its_first_step_tells_its_error() ->
     ),
     ?assertMatch(
         #{<<"status">> := <<"error">>, <<"error">> := #{<<"id">> := <<"timeout">>}},
-        json_body(middleware_test_utils:get(?TASK_PATH, ?MEMBER))
+        middleware_test_utils:json_body(middleware_test_utils:get(?TASK_PATH, ?MEMBER))
     ).
 
 
@@ -740,9 +731,7 @@ reset() ->
     Handlers = handlers(),
     middleware_test_utils:reset(Handlers),
     meck:reset(?MOCKED_MODULES),
-    lists:foreach(fun(Handler) ->
-        meck:expect(Handler, process, fun(State) -> meck:passthrough([State]) end)
-    end, Handlers),
+    middleware_test_utils:process_runs(Handlers),
 
     meck:expect(service, apply_sync, fun(_, _, _) -> error(action_not_announced) end),
     meck:expect(service, exists, fun(?SERVICE_LE) -> true end),
@@ -757,7 +746,7 @@ reset() ->
     meck:expect(authorization_nonce, create, fun() -> {ok, ?NONCE} end),
     meck:expect(onepanel, get_build_and_version, fun() -> {?BUILD, ?VERSION} end),
 
-    markers_set(?ALL_MARKERS),
+    middleware_test_utils:markers_set(?ALL_MARKERS),
     meck:expect(onepanel_deployment, set_marker, fun(_Marker) -> ok end),
     meck:expect(onepanel_deployment, unset_marker, fun(_Marker) -> ok end),
     passphrase_is(?PASSPHRASE),
@@ -776,30 +765,12 @@ reset() ->
 
 
 %% @private
-in_each_cluster(Tests) ->
-    [{title(Name, ClusterType), fun() ->
-        in_cluster(ClusterType),
-        Test()
-    end} || {Name, Test} <- Tests, ClusterType <- ?CLUSTER_TYPES].
-
-
-%% @private
-in_cluster(ClusterType) ->
-    onepanel_env:set(cluster_type, ClusterType).
-
-
-%% @private
 %% The service of the worker in the cluster type of the test.
 worker() ->
     case onepanel_env:get_cluster_type() of
         oneprovider -> ?SERVICE_OPW;
         onezone -> ?SERVICE_OZW
     end.
-
-
-%% @private
-markers_set(Markers) ->
-    meck:expect(onepanel_deployment, is_set, fun(Marker) -> lists:member(Marker, Markers) end).
 
 
 %% @private
@@ -844,7 +815,7 @@ stored_hash() ->
 
 %% @private
 passphrase_status() ->
-    json_body(middleware_test_utils:get(?PASSPHRASE_PATH, ?GUEST_CLIENT)).
+    middleware_test_utils:json_body(middleware_test_utils:get(?PASSPHRASE_PATH, ?GUEST_CLIENT)).
 
 
 %% @private
@@ -854,18 +825,12 @@ set_passphrase(Client, Body) ->
 
 %% @private
 configuration() ->
-    json_body(middleware_test_utils:get(<<"/configuration">>, ?GUEST_CLIENT)).
+    middleware_test_utils:json_body(middleware_test_utils:get(<<"/configuration">>, ?GUEST_CLIENT)).
 
 
 %% @private
 progress() ->
-    json_body(middleware_test_utils:get(<<"/progress">>, ?MEMBER)).
-
-
-%% @private
-%% The body of a successful answer as its client reads it.
-json_body({ok, #rest_resp{code = ?HTTP_200_OK, body = Body}}) ->
-    json_utils:decode(json_utils:encode(Body)).
+    middleware_test_utils:json_body(middleware_test_utils:get(<<"/progress">>, ?MEMBER)).
 
 
 %% @private
@@ -948,28 +913,21 @@ step(Module, Function, GoodBadResults) ->
 
 %% @private
 handlers() ->
-    lists:usort([middleware_test_utils:handler_of(RestReq) || {_Route, RestReq} <- routes()]).
+    middleware_test_utils:handlers_of(routes()).
 
 
 %% @private
 %% Every endpoint of the panel, with the task of the tests in place of the
 %% binding of its path.
 endpoints() ->
-    [{ClusterType, Method, binary:replace(Path, <<":id">>, ?TASK_ID)}
-        || {{ClusterType, Method, Path}, _RestReq} <- routes()].
+    middleware_test_utils:endpoints_of(routes(), #{<<"id">> => ?TASK_ID}).
 
 
 %% @private
 routes() ->
-    [Route || Route = {_, #rest_req{b_gri = #b_gri{type = onp_panel}}}
-        <- middleware_test_utils:routes()].
-
-
-%% @private
-title(What, Detail) ->
-    lists:flatten(io_lib:format("~ts: ~ts", [What, Detail])).
+    middleware_test_utils:routes_of({gri_type, onp_panel}).
 
 
 %% @private
 title(Method, Path, ClusterType) ->
-    lists:flatten(io_lib:format("services down: ~ts ~ts (~ts)", [Method, Path, ClusterType])).
+    middleware_test_utils:title("services down", {ClusterType, Method, Path}).

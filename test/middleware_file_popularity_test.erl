@@ -33,8 +33,10 @@ file_popularity_test_() ->
         fun configuration_is_returned/0,
         fun configuration_change_is_answered_with_its_task/0
     ]
-    ++ every_endpoint_needs_op_worker_healthy()
-    ++ every_endpoint_needs_the_other_services_healthy()
+    ++ middleware_test_utils:every_endpoint_needs_healthy(?SERVICE_OPW, ?ENDPOINTS, #{})
+    ++ middleware_test_utils:every_endpoint_needs_healthy(
+        all_healthy_ignoring_ones3, ?ENDPOINTS, #{}
+    )
     }}.
 
 
@@ -74,28 +76,6 @@ configuration_change_is_answered_with_its_task() ->
     ).
 
 
-%% @private
-every_endpoint_needs_op_worker_healthy() ->
-    [{title("op-worker down", Endpoint), fun() ->
-        meck:expect(service, is_healthy, fun(?SERVICE_OPW) -> false end),
-        ?assertEqual(
-            ?ERR_SERVICE_UNAVAILABLE,
-            middleware_test_utils:request(Method, Path, ?ROOT_CLIENT)
-        )
-    end} || Endpoint = {Method, Path} <- ?ENDPOINTS].
-
-
-%% @private
-every_endpoint_needs_the_other_services_healthy() ->
-    [{title("another service down", Endpoint), fun() ->
-        meck:expect(service, all_healthy_ignoring_ones3, fun() -> false end),
-        ?assertEqual(
-            ?ERR_SERVICE_UNAVAILABLE,
-            middleware_test_utils:request(Method, Path, ?ROOT_CLIENT)
-        )
-    end} || Endpoint = {Method, Path} <- ?ENDPOINTS].
-
-
 %%%===================================================================
 %%% Internal functions
 %%%===================================================================
@@ -109,8 +89,3 @@ setup() ->
 %% @private
 reset() ->
     middleware_test_utils:reset(?HANDLERS).
-
-
-%% @private
-title(Condition, {Method, Path}) ->
-    lists:flatten(io_lib:format("~ts: ~ts ~ts", [Condition, Method, Path])).

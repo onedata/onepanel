@@ -16,9 +16,8 @@
 
 -include("middleware_test.hrl").
 
--define(LUMA_ROUTES,
-    luma_db_rest_routes:routes() ++ luma_db_local_feed_rest_routes:routes()
-).
+%% The routes of LUMA, as middleware_test_utils:routes_of/1 selects them.
+-define(LUMA_ROUTES, {route_modules, [luma_db_rest_routes, luma_db_local_feed_rest_routes]}).
 
 -define(STORAGE_ID, <<"storage1">>).
 -define(STORAGE_TYPE, <<"posix">>).
@@ -62,8 +61,10 @@ luma_test_() ->
     ++ uid_has_to_be_an_integer()
     ++ local_feed_needs_a_storage_that_has_it()
     ++ every_endpoint_needs_a_registered_provider()
-    ++ every_endpoint_needs_op_worker_healthy()
-    ++ every_endpoint_needs_the_other_services_healthy()
+    ++ middleware_test_utils:every_endpoint_needs_healthy(?SERVICE_OPW, endpoints(), #{})
+    ++ middleware_test_utils:every_endpoint_needs_healthy(
+        all_healthy_ignoring_ones3, endpoints(), #{}
+    )
     }}.
 
 
@@ -98,7 +99,7 @@ db_is_cleared() ->
     ?assertEqual(
         ok, middleware_test_utils:delete(?DB_PATH, ?MEMBER_CLIENT([?CLUSTER_UPDATE]))
     ),
-    ?assertEqual([[?STORAGE_ID]], calls_of(luma_clear_db)).
+    ?assertEqual([[?STORAGE_ID]], middleware_test_utils:calls_of(op_worker_rpc, luma_clear_db)).
 
 
 %% The storage user goes to op-worker without the type of its credentials and
@@ -114,7 +115,7 @@ user_mapping_is_added() ->
             <<"storageCredentials">> => #{<<"uid">> => <<"1000">>},
             <<"displayUid">> => <<"2000">>
         }]],
-        calls_of(luma_storage_users_store)
+        middleware_test_utils:calls_of(op_worker_rpc, luma_storage_users_store)
     ).
 
 
@@ -145,7 +146,7 @@ user_mapping_is_modified() ->
     % on, and in what form, isn't settled
     ?assertMatch(
         [[?STORAGE_ID, <<"user1">>, #{<<"storageCredentials">> := #{<<"uid">> := <<"1000">>}}]],
-        calls_of(luma_storage_users_update)
+        middleware_test_utils:calls_of(op_worker_rpc, luma_storage_users_update)
     ).
 
 
@@ -163,7 +164,7 @@ user_mapping_is_modified_without_its_display_uid() ->
     ),
     ?assertMatch(
         [[?STORAGE_ID, <<"user1">>, #{<<"storageCredentials">> := #{<<"uid">> := <<"1000">>}}]],
-        calls_of(luma_storage_users_update)
+        middleware_test_utils:calls_of(op_worker_rpc, luma_storage_users_update)
     ).
 
 
@@ -192,7 +193,9 @@ mappings_are_stored_in_the_local_feed() ->
                 local_feed_path(Mapping), ?MEMBER_CLIENT([?CLUSTER_UPDATE]), Body
             )
         ),
-        ?assertEqual([[?STORAGE_ID, Key, Body]], calls_of(Store))
+        ?assertEqual(
+            [[?STORAGE_ID, Key, Body]], middleware_test_utils:calls_of(op_worker_rpc, Store)
+        )
     end} || Mapping = #{store := Store, body := Body, key_for_op_worker := Key} <- mappings()].
 
 
@@ -214,7 +217,7 @@ mappings_are_removed_from_the_local_feed() ->
 %% @private
 uid_has_to_be_an_integer() ->
     OfBadUid = (mapping_of_a_uid())#{key => <<"one">>},
-    [{title("uid that is not an integer", Endpoint), fun() ->
+    [{middleware_test_utils:title("uid that is not an integer", Endpoint), fun() ->
         ?assertEqual(
             ?ERR_BAD_VALUE_INTEGER(uid),
             middleware_test_utils:request(Method, Path, ?ROOT_CLIENT)
@@ -231,7 +234,7 @@ uid_has_to_be_an_integer() ->
 
 %% @private
 local_feed_needs_a_storage_that_has_it() ->
-    [{title("storage with another feed", Endpoint), fun() ->
+    [{middleware_test_utils:title("storage with another feed", Endpoint), fun() ->
         storage_has_feed(auto),
         ?assertMatch({error, _}, middleware_test_utils:request(Method, Path, ?ROOT_CLIENT)),
         ?assertEqual([storage_get_luma_feed], asked_of_op_worker())
@@ -240,32 +243,10 @@ local_feed_needs_a_storage_that_has_it() ->
 
 %% @private
 every_endpoint_needs_a_registered_provider() ->
-    [{title("unregistered provider", Endpoint), fun() ->
+    [{middleware_test_utils:title("unregistered provider", Endpoint), fun() ->
         meck:expect(service_oneprovider, is_registered, fun() -> false end),
         ?assertEqual(
             ?ERR_UNREGISTERED_ONEPROVIDER,
-            middleware_test_utils:request(Method, Path, ?ROOT_CLIENT)
-        )
-    end} || Endpoint = {Method, Path} <- endpoints()].
-
-
-%% @private
-every_endpoint_needs_op_worker_healthy() ->
-    [{title("op-worker down", Endpoint), fun() ->
-        meck:expect(service, is_healthy, fun(?SERVICE_OPW) -> false end),
-        ?assertEqual(
-            ?ERR_SERVICE_UNAVAILABLE,
-            middleware_test_utils:request(Method, Path, ?ROOT_CLIENT)
-        )
-    end} || Endpoint = {Method, Path} <- endpoints()].
-
-
-%% @private
-every_endpoint_needs_the_other_services_healthy() ->
-    [{title("another service down", Endpoint), fun() ->
-        meck:expect(service, all_healthy_ignoring_ones3, fun() -> false end),
-        ?assertEqual(
-            ?ERR_SERVICE_UNAVAILABLE,
             middleware_test_utils:request(Method, Path, ?ROOT_CLIENT)
         )
     end} || Endpoint = {Method, Path} <- endpoints()].
@@ -293,9 +274,7 @@ reset() ->
     Handlers = handlers(),
     middleware_test_utils:reset(Handlers),
     meck:reset([middleware_handler_utils, service_oneprovider, op_worker_storage, op_worker_rpc]),
-    lists:foreach(fun(Handler) ->
-        meck:expect(Handler, process, fun(State) -> meck:passthrough([State]) end)
-    end, Handlers),
+    middleware_test_utils:process_runs(Handlers),
     run_steps_in_place_of_the_executor(),
     meck:expect(service_oneprovider, is_registered, fun() -> true end),
     storage_found(#{type => ?STORAGE_TYPE}),
@@ -418,14 +397,14 @@ mapping_is_read(Path, #{read := Read, key_for_op_worker := Key}) ->
         {ok, #rest_resp{code = ?HTTP_200_OK, body = ?DESCRIPTION}},
         middleware_test_utils:get(Path, ?MEMBER_CLIENT([?CLUSTER_VIEW]))
     ),
-    ?assertEqual([[?STORAGE_ID, Key]], calls_of(Read)).
+    ?assertEqual([[?STORAGE_ID, Key]], middleware_test_utils:calls_of(op_worker_rpc, Read)).
 
 
 %% @private
 mapping_is_removed(Path, #{delete := Delete, key_for_op_worker := Key}) ->
     meck:expect(op_worker_rpc, Delete, fun(_, _) -> ok end),
     ?assertEqual(ok, middleware_test_utils:delete(Path, ?MEMBER_CLIENT([?CLUSTER_UPDATE]))),
-    ?assertEqual([[?STORAGE_ID, Key]], calls_of(Delete)).
+    ?assertEqual([[?STORAGE_ID, Key]], middleware_test_utils:calls_of(op_worker_rpc, Delete)).
 
 
 %% @private
@@ -443,40 +422,22 @@ add_user_mapping(StorageCredentials) ->
 
 
 %% @private
-%% The arguments of each call of a function of op_worker_rpc, in order.
-calls_of(Function) ->
-    [Args || {op_worker_rpc, Called, Args} <- calls_of_op_worker(), Called == Function].
-
-
-%% @private
 asked_of_op_worker() ->
-    lists:usort([Function || {op_worker_rpc, Function, _Args} <- calls_of_op_worker()]).
-
-
-%% @private
-calls_of_op_worker() ->
-    [element(2, Call) || Call <- meck:history(op_worker_rpc)].
+    lists:usort([Function || {Function, _Args} <- middleware_test_utils:calls(op_worker_rpc)]).
 
 
 %% @private
 handlers() ->
-    lists:usort([middleware_test_utils:handler_of(RestReq) || {_Path, RestReq} <- ?LUMA_ROUTES]).
+    middleware_test_utils:handlers_of(middleware_test_utils:routes_of(?LUMA_ROUTES)).
 
 
 %% @private
 %% Every endpoint of LUMA, with a value in place of each binding of its path.
 endpoints() ->
-    [{Method, with_bindings(Path)} || {Path, #rest_req{method = Method}} <- ?LUMA_ROUTES].
-
-
-%% @private
-with_bindings(Path) ->
-    str_utils:join_binary(lists:map(fun
-        (<<":id">>) -> ?STORAGE_ID;
-        (<<":uid">>) -> <<"1000">>;
-        (<<":", Binding/binary>>) -> Binding;
-        (Segment) -> Segment
-    end, binary:split(Path, <<"/">>, [global])), <<"/">>).
+    [{Method, Path} || {_ClusterType, Method, Path} <- middleware_test_utils:endpoints_of(
+        middleware_test_utils:routes_of(?LUMA_ROUTES),
+        #{<<"id">> => ?STORAGE_ID, <<"uid">> => <<"1000">>}
+    )].
 
 
 %% @private
@@ -486,6 +447,4 @@ is_of_the_local_feed(Path) ->
 
 %% @private
 title(What, #{name := Name}) ->
-    lists:flatten(io_lib:format("~ts: ~ts", [What, Name]));
-title(Condition, {Method, Path}) ->
-    lists:flatten(io_lib:format("~ts: ~ts ~ts", [Condition, Method, Path])).
+    middleware_test_utils:title(What, Name).

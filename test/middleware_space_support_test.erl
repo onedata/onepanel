@@ -52,8 +52,10 @@ space_support_test_() ->
         fun support_of_a_space_is_revoked/0
     ]
     ++ modifying_and_revoking_need_the_space_to_be_supported()
-    ++ every_endpoint_needs_op_worker_healthy()
-    ++ every_endpoint_needs_the_other_services_healthy()
+    ++ middleware_test_utils:every_endpoint_needs_healthy(?SERVICE_OPW, ?ENDPOINTS, #{})
+    ++ middleware_test_utils:every_endpoint_needs_healthy(
+        all_healthy_ignoring_ones3, ?ENDPOINTS, #{}
+    )
     }}.
 
 
@@ -125,34 +127,12 @@ support_of_a_space_is_revoked() ->
 
 %% @private
 modifying_and_revoking_need_the_space_to_be_supported() ->
-    [{title("unsupported space", Endpoint), fun() ->
+    [{middleware_test_utils:title("unsupported space", Endpoint), fun() ->
         Error = ?ERR_ON_NODES(?ERROR_NOT_FOUND, [<<"host1">>]),
         meck:expect(middleware_handler_utils, service_exec,
             fun(?SERVICE_OP, get_space_details, #{id := <<"space1">>}) -> throw(Error) end),
         ?assertEqual(Error, middleware_test_utils:request(Method, Path, ?ROOT_CLIENT))
     end} || Endpoint = {Method, Path} <- ?ENDPOINTS_VALIDATING_THE_SPACE_SUPPORT].
-
-
-%% @private
-every_endpoint_needs_op_worker_healthy() ->
-    [{title("op-worker down", Endpoint), fun() ->
-        meck:expect(service, is_healthy, fun(?SERVICE_OPW) -> false end),
-        ?assertEqual(
-            ?ERR_SERVICE_UNAVAILABLE,
-            middleware_test_utils:request(Method, Path, ?ROOT_CLIENT)
-        )
-    end} || Endpoint = {Method, Path} <- ?ENDPOINTS].
-
-
-%% @private
-every_endpoint_needs_the_other_services_healthy() ->
-    [{title("another service down", Endpoint), fun() ->
-        meck:expect(service, all_healthy_ignoring_ones3, fun() -> false end),
-        ?assertEqual(
-            ?ERR_SERVICE_UNAVAILABLE,
-            middleware_test_utils:request(Method, Path, ?ROOT_CLIENT)
-        )
-    end} || Endpoint = {Method, Path} <- ?ENDPOINTS].
 
 
 %%%===================================================================
@@ -167,14 +147,10 @@ setup() ->
 
 
 %% @private
-%% Before each test the space is supported and no process/1 is mocked.
+%% Before each test the space is supported, and process/1 raises until the
+%% test sets its result.
 reset() ->
     middleware_test_utils:reset(?HANDLERS),
     meck:reset(middleware_handler_utils),
     meck:expect(middleware_handler_utils, service_exec,
         fun(?SERVICE_OP, get_space_details, _Ctx) -> ok end).
-
-
-%% @private
-title(Condition, {Method, Path}) ->
-    lists:flatten(io_lib:format("~ts: ~ts ~ts", [Condition, Method, Path])).

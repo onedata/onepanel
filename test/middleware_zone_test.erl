@@ -72,13 +72,6 @@
 %% A GUI message as the worker gives it.
 -define(MESSAGE_OF_THE_WORKER, #{enabled => true, body => <<"<p>Privacy</p>">>}).
 
--define(TASK_ID, <<"task1">>).
--define(TASK_STARTED, {ok, #rest_resp{
-    code = ?HTTP_202_ACCEPTED,
-    headers = #{<<"location">> => <<?REST_API_PREFIX, "/tasks/task1">>},
-    body = #{<<"taskId">> => ?TASK_ID}
-}}).
-
 %% The nodes of a deployment's request; some have an external IP.
 -define(NODES, #{
     <<"n1">> => #{<<"hostname">> => <<"node1">>, <<"externalIp">> => <<"10.0.0.1">>},
@@ -175,8 +168,8 @@ zone_test_() ->
         ++ gui_messages_need_the_deployment_finished()
         ++ gui_messages_need_a_host_of_the_worker()
         ++ cluster_must_be_deployed()
-        ++ worker_of_the_onezone_must_be_healthy()
-        ++ other_services_of_the_onezone_must_be_healthy()
+        ++ services_of_the_onezone_must_be_healthy(?SERVICE_OZW)
+        ++ services_of_the_onezone_must_be_healthy(all_healthy_ignoring_ones3)
         ++ [
             fun configuration_is_returned_while_the_services_are_down/0,
             fun deployment_is_started_while_the_services_are_down/0,
@@ -188,7 +181,7 @@ zone_test_() ->
 %% The two sets of values differ in each pair of the three flags, so that
 %% one flag taken for another shows.
 policies_are_read_from_the_worker() ->
-    in_cluster(onezone),
+    middleware_test_utils:in_cluster(onezone),
     lists:foreach(fun({Registration, Delegation, Gui, HarvesterGui}) ->
         meck:reset(onepanel_env),
         worker_has_policies(#{
@@ -204,13 +197,15 @@ policies_are_read_from_the_worker() ->
                 <<"guiPackageVerification">> => Gui,
                 <<"harvesterGuiPackageVerification">> => HarvesterGui
             },
-            json_body(middleware_test_utils:get(?POLICIES_PATH, member()))
+            middleware_test_utils:json_body(
+                middleware_test_utils:get(?POLICIES_PATH, middleware_test_utils:member())
+            )
         ),
         ?assertEqual(
             lists:sort([
                 [?WORKER_NODE, Variable, ?SERVICE_OZW] || {_, Variable, _, _} <- ?POLICIES
             ]),
-            lists:sort(calls_of(onepanel_env, get_remote))
+            lists:sort(middleware_test_utils:calls_of(onepanel_env, get_remote))
         )
     end, [{open, true, false, false}, {restricted, false, true, false}]).
 
@@ -218,55 +213,61 @@ policies_are_read_from_the_worker() ->
 %% A policy goes to the worker's configuration file and into the worker that
 %% runs on the host.
 policies_are_written_for_the_worker_and_set_in_it() ->
-    in_cluster(onezone),
+    middleware_test_utils:in_cluster(onezone),
     ?assertEqual(ok, change_policies(every_policy())),
     ?assertEqual(
         lists:sort([
             [[?SERVICE_OZW, Variable], Written, ?SERVICE_OZW]
             || {_, Variable, _, Written} <- ?POLICIES
         ]),
-        lists:sort(calls_of(onepanel_env, write))
+        lists:sort(middleware_test_utils:calls_of(onepanel_env, write))
     ),
     ?assertEqual(
         lists:sort([
             [?WORKER_NODE, Variable, Written, ?SERVICE_OZW]
             || {_, Variable, _, Written} <- ?POLICIES
         ]),
-        lists:sort(calls_of(onepanel_env, set_remote))
+        lists:sort(middleware_test_utils:calls_of(onepanel_env, set_remote))
     ).
 
 
 only_the_policy_given_is_written() ->
-    in_cluster(onezone),
+    middleware_test_utils:in_cluster(onezone),
     lists:foreach(fun({Key, Variable, Given, Written}) ->
         meck:reset(onepanel_env),
         ?assertEqual(ok, change_policies(#{Key => Given})),
         ?assertEqual(
             {Key, [[[?SERVICE_OZW, Variable], Written, ?SERVICE_OZW]]},
-            {Key, calls_of(onepanel_env, write)}
+            {Key, middleware_test_utils:calls_of(onepanel_env, write)}
         ),
         ?assertEqual(
             {Key, [[?WORKER_NODE, Variable, Written, ?SERVICE_OZW]]},
-            {Key, calls_of(onepanel_env, set_remote)}
+            {Key, middleware_test_utils:calls_of(onepanel_env, set_remote)}
         )
     end, ?POLICIES).
 
 
 empty_change_of_the_policies_writes_nothing() ->
-    in_cluster(onezone),
+    middleware_test_utils:in_cluster(onezone),
     ?assertEqual(ok, change_policies(#{})),
-    ?assertEqual({[], []}, {calls_of(onepanel_env, write), calls_of(onepanel_env, set_remote)}).
+    ?assertEqual(
+        {[], []},
+        {
+            middleware_test_utils:calls_of(onepanel_env, write),
+            middleware_test_utils:calls_of(onepanel_env, set_remote)
+        }
+    ).
 
 
 policies_are_written_when_the_worker_does_not_take_them() ->
-    in_cluster(onezone),
+    middleware_test_utils:in_cluster(onezone),
     meck:expect(onepanel_env, set_remote, fun(_Node, _Variable, _Value, _App) ->
         error({badrpc, nodedown})
     end),
     ?assertEqual(ok, change_policies(#{<<"subdomainDelegation">> => true})),
     ?assertEqual(
         [[[?SERVICE_OZW, subdomain_delegation_supported], true, ?SERVICE_OZW]],
-        calls_of(onepanel_env, write)
+        middleware_test_utils:calls_of(onepanel_env, write)
     ).
 
 
@@ -280,43 +281,52 @@ policies_are_set_on_every_host_of_the_worker() ->
 
 
 gui_message_is_read_from_the_worker() ->
-    in_cluster(onezone),
+    middleware_test_utils:in_cluster(onezone),
     ?assertEqual(
         #{<<"enabled">> => true, <<"body">> => <<"<p>Privacy</p>">>},
-        json_body(middleware_test_utils:get(?MESSAGE_PATH, member()))
+        middleware_test_utils:json_body(
+            middleware_test_utils:get(?MESSAGE_PATH, middleware_test_utils:member())
+        )
     ),
-    ?assertEqual([[?MESSAGE_ID]], calls_of(oz_worker_rpc, get_gui_message_as_map)).
+    ?assertEqual(
+        [[?MESSAGE_ID]], middleware_test_utils:calls_of(oz_worker_rpc, get_gui_message_as_map)
+    ).
 
 
 %% The panel asks the worker as the root of Onezone, whoever its client is.
 gui_message_is_changed_in_the_worker_as_its_root() ->
-    in_cluster(onezone),
+    middleware_test_utils:in_cluster(onezone),
     ?assertEqual(ok, change_message(#{<<"enabled">> => false, <<"body">> => <<"New">>})),
     ?assertEqual(
         [[?ROOT, ?MESSAGE_ID, #{<<"enabled">> => false, <<"body">> => <<"New">>}]],
-        calls_of(oz_worker_rpc, update_gui_message)
+        middleware_test_utils:calls_of(oz_worker_rpc, update_gui_message)
     ).
 
 
 only_the_part_of_a_gui_message_given_is_changed() ->
-    in_cluster(onezone),
+    middleware_test_utils:in_cluster(onezone),
     lists:foreach(fun(Change) ->
         meck:reset(oz_worker_rpc),
         ?assertEqual(ok, change_message(Change)),
-        ?assertEqual([[?ROOT, ?MESSAGE_ID, Change]], calls_of(oz_worker_rpc, update_gui_message))
+        ?assertEqual(
+            [[?ROOT, ?MESSAGE_ID, Change]],
+            middleware_test_utils:calls_of(oz_worker_rpc, update_gui_message)
+        )
     end, [#{<<"enabled">> => false}, #{<<"body">> => <<"New">>}, #{}]).
 
 
 %% How the request fails isn't checked: the step doesn't expect the worker
 %% to refuse.
 gui_message_that_the_worker_does_not_give_fails_the_request() ->
-    in_cluster(onezone),
+    middleware_test_utils:in_cluster(onezone),
     meck:expect(oz_worker_rpc, get_gui_message_as_map, fun(_Id) -> ?ERROR_NOT_FOUND end),
-    ?assertMatch({error, _}, middleware_test_utils:get(?MESSAGE_PATH, member())).
+    ?assertMatch(
+        {error, _}, middleware_test_utils:get(?MESSAGE_PATH, middleware_test_utils:member())
+    ).
 
 
 gui_message_that_the_worker_does_not_take_fails_the_request() ->
-    in_cluster(onezone),
+    middleware_test_utils:in_cluster(onezone),
     meck:expect(oz_worker_rpc, update_gui_message, fun(_Auth, _Id, _Diff) ->
         ?ERR_FORBIDDEN
     end),
@@ -327,7 +337,7 @@ gui_message_that_the_worker_does_not_take_fails_the_request() ->
 %% tested: what stands under those keys then isn't what the API's description
 %% names.
 configuration_of_the_onezone_is_returned() ->
-    in_cluster(onezone),
+    middleware_test_utils:in_cluster(onezone),
     ?assertEqual(
         #{
             <<"cluster">> => #{
@@ -348,8 +358,8 @@ configuration_of_the_onezone_is_returned() ->
 
 
 configuration_tells_that_the_deployment_is_not_finished() ->
-    in_cluster(onezone),
-    markers_set([?PROGRESS_CLUSTER]),
+    middleware_test_utils:in_cluster(onezone),
+    middleware_test_utils:markers_set([?PROGRESS_CLUSTER]),
     ?assertEqual(
         #{<<"name">> => ?ZONE_NAME, <<"domainName">> => ?ZONE_DOMAIN, <<"configured">> => false},
         maps:get(<<"onezone">>, configuration())
@@ -360,7 +370,7 @@ configuration_tells_that_the_deployment_is_not_finished() ->
 %% so that hosts given to a wrong service show; one node hosts two services.
 %% Whether a deployment may start while another runs isn't tested.
 deployment_is_started_with_the_whole_configuration() ->
-    in_cluster(onezone),
+    middleware_test_utils:in_cluster(onezone),
     cluster_is_not_deployed(),
     task_is_started(),
     ?assertEqual(
@@ -446,7 +456,7 @@ deployment_is_started_with_the_whole_configuration() ->
 
 
 deployment_of_the_least_configuration_gets_the_defaults() ->
-    in_cluster(onezone),
+    middleware_test_utils:in_cluster(onezone),
     cluster_is_not_deployed(),
     task_is_started(),
     ?assertEqual(?TASK_STARTED, deploy(?LEAST_DEPLOYMENT)),
@@ -474,7 +484,7 @@ deployment_of_the_least_configuration_gets_the_defaults() ->
 %% verification of the harvesters' GUI one value; here they differ, so that
 %% each pair of the three flags differs in one of the two deployments.
 deployment_passes_each_policy_on_under_its_own_name() ->
-    in_cluster(onezone),
+    middleware_test_utils:in_cluster(onezone),
     cluster_is_not_deployed(),
     task_is_started(),
     ?assertEqual(?TASK_STARTED, deploy(?LEAST_DEPLOYMENT#{
@@ -502,7 +512,7 @@ deployment_passes_each_policy_on_under_its_own_name() ->
 
 
 deployment_with_an_unknown_node_is_refused() ->
-    in_cluster(onezone),
+    middleware_test_utils:in_cluster(onezone),
     cluster_is_not_deployed(),
     task_is_started(),
     ?assertEqual(
@@ -514,13 +524,13 @@ deployment_with_an_unknown_node_is_refused() ->
 
 
 deployed_onezone_is_not_deployed_again() ->
-    in_cluster(onezone),
+    middleware_test_utils:in_cluster(onezone),
     task_is_started(),
     ?assertEqual(?ERROR_ALREADY_EXISTS, deploy(?LEAST_DEPLOYMENT)).
 
 
 deployment_without_the_onezone_is_refused() ->
-    in_cluster(onezone),
+    middleware_test_utils:in_cluster(onezone),
     cluster_is_not_deployed(),
     task_is_started(),
     ?assertEqual(
@@ -537,11 +547,11 @@ onezone_of_a_registered_provider_is_described() ->
     ?assertEqual(?ZONE_INFO, zone_info()),
     ?assertEqual(
         [[?CONFIGURATION_URL, #{}, <<>>, [{ssl_options, [{cacerts, ?CA_CERTS}]}]]],
-        calls_of(http_client, get)
+        middleware_test_utils:calls_of(http_client, get)
     ),
     ?assertEqual(
         [[{resolver, ?PANEL_NODES, ?CA_CERTS}, ?ONEPROVIDER, ?PROVIDER_VERSION, ?ONEZONE]],
-        calls_of(compatibility, get_compatible_versions)
+        middleware_test_utils:calls_of(compatibility, get_compatible_versions)
     ).
 
 
@@ -566,13 +576,13 @@ newer_registry_of_the_onezone_is_taken() ->
     ?assertEqual(?ZONE_INFO, zone_info()),
     ?assertEqual(
         [[{resolver, ?PANEL_NODES, ?CA_CERTS}, [?REGISTRY_URL]]],
-        calls_of(compatibility, check_for_updates)
+        middleware_test_utils:calls_of(compatibility, check_for_updates)
     ).
 
 
 registry_of_the_onezone_that_is_not_newer_is_left() ->
     ?assertEqual(?ZONE_INFO, zone_info()),
-    ?assertEqual([], calls_of(compatibility, check_for_updates)).
+    ?assertEqual([], middleware_test_utils:calls_of(compatibility, check_for_updates)).
 
 
 registry_of_the_onezone_is_taken_when_the_panel_reads_none() ->
@@ -582,15 +592,15 @@ registry_of_the_onezone_is_taken_when_the_panel_reads_none() ->
     ?assertEqual(?ZONE_INFO, zone_info()),
     ?assertEqual(
         [[{resolver, ?PANEL_NODES, ?CA_CERTS}, [?REGISTRY_URL]]],
-        calls_of(compatibility, check_for_updates)
+        middleware_test_utils:calls_of(compatibility, check_for_updates)
     ).
 
 
 %% The panel logs a warning then, which stays out of the tests' output.
 onezone_that_tells_no_revision_of_its_registry_is_described() ->
     onezone_tells(maps:remove(<<"compatibilityRegistryRevision">>, ?CONFIGURATION_OF_ONEZONE)),
-    ?assertEqual(?ZONE_INFO, without_logging(fun zone_info/0)),
-    ?assertEqual([], calls_of(compatibility, check_for_updates)).
+    ?assertEqual(?ZONE_INFO, middleware_test_utils:without_logging(fun zone_info/0)),
+    ?assertEqual([], middleware_test_utils:calls_of(compatibility, check_for_updates)).
 
 
 onezone_that_does_not_answer_is_described_as_offline() ->
@@ -608,13 +618,13 @@ unregistered_provider_asks_the_onezone_of_its_token() ->
     Token = registration_token(<<"another-zone.example.com">>),
     ?assertEqual(
         ?ZONE_INFO#{<<"domain">> => <<"another-zone.example.com">>},
-        json_body(middleware_test_utils:request('GET', ?ZONE_INFO_PATH, member(), #{
-            <<"token">> => Token
-        }))
+        middleware_test_utils:json_body(middleware_test_utils:request(
+            'GET', ?ZONE_INFO_PATH, middleware_test_utils:member(), #{<<"token">> => Token}
+        ))
     ),
     ?assertMatch(
         [[<<"https://another-zone.example.com/api/v3/onezone/configuration">> | _]],
-        calls_of(http_client, get)
+        middleware_test_utils:calls_of(http_client, get)
     ).
 
 
@@ -622,7 +632,7 @@ unregistered_provider_needs_a_token() ->
     provider_is_not_registered(),
     ?assertEqual(
         ?ERR_MISSING_REQUIRED_VALUE(<<"token">>),
-        middleware_test_utils:get(?ZONE_INFO_PATH, member())
+        middleware_test_utils:get(?ZONE_INFO_PATH, middleware_test_utils:member())
     ).
 
 
@@ -630,7 +640,7 @@ token_that_cannot_be_read_is_refused() ->
     provider_is_not_registered(),
     ?assertMatch(
         ?ERR_BAD_VALUE_TOKEN(<<"token">>, _),
-        middleware_test_utils:request('GET', ?ZONE_INFO_PATH, member(), #{
+        middleware_test_utils:request('GET', ?ZONE_INFO_PATH, middleware_test_utils:member(), #{
             <<"token">> => <<"not a token">>
         })
     ).
@@ -638,81 +648,82 @@ token_that_cannot_be_read_is_refused() ->
 
 %% @private
 unknown_gui_message_is_not_found() ->
-    [{title("unknown message", Endpoint), fun() ->
-        in_cluster(onezone),
+    [{middleware_test_utils:title("unknown message", Endpoint), fun() ->
+        middleware_test_utils:in_cluster(onezone),
         meck:expect(oz_worker_rpc, gui_message_exists, fun(_Id) -> false end),
-        ?assertEqual(?ERROR_NOT_FOUND, middleware_test_utils:request(Method, Path, member())),
-        ?assertEqual([{gui_message_exists, [?MESSAGE_ID]}], calls(oz_worker_rpc))
+        ?assertEqual(
+            ?ERROR_NOT_FOUND,
+            middleware_test_utils:request(Method, Path, middleware_test_utils:member())
+        ),
+        ?assertEqual(
+            [{gui_message_exists, [?MESSAGE_ID]}], middleware_test_utils:calls(oz_worker_rpc)
+        )
     end} || Endpoint = {Method, Path} <- ?MESSAGE_ENDPOINTS].
 
 
 %% @private
 gui_messages_need_the_deployment_finished() ->
-    [{title("deployment not finished", Endpoint), fun() ->
-        in_cluster(onezone),
-        markers_set([?PROGRESS_CLUSTER]),
-        ?assertEqual(?ERROR_NOT_FOUND, middleware_test_utils:request(Method, Path, member())),
-        ?assertEqual([], calls(oz_worker_rpc))
+    [{middleware_test_utils:title("deployment not finished", Endpoint), fun() ->
+        middleware_test_utils:in_cluster(onezone),
+        middleware_test_utils:markers_set([?PROGRESS_CLUSTER]),
+        ?assertEqual(
+            ?ERROR_NOT_FOUND,
+            middleware_test_utils:request(Method, Path, middleware_test_utils:member())
+        ),
+        ?assertEqual([], middleware_test_utils:calls(oz_worker_rpc))
     end} || Endpoint = {Method, Path} <- ?MESSAGE_ENDPOINTS].
 
 
 %% @private
 gui_messages_need_a_host_of_the_worker() ->
-    [{title("no host of the worker", Endpoint), fun() ->
-        in_cluster(onezone),
+    [{middleware_test_utils:title("no host of the worker", Endpoint), fun() ->
+        middleware_test_utils:in_cluster(onezone),
         services_are(maps:remove(?SERVICE_OZW, ?SERVICES)),
-        ?assertEqual(?ERROR_NOT_FOUND, middleware_test_utils:request(Method, Path, member())),
-        ?assertEqual([], calls(oz_worker_rpc))
+        ?assertEqual(
+            ?ERROR_NOT_FOUND,
+            middleware_test_utils:request(Method, Path, middleware_test_utils:member())
+        ),
+        ?assertEqual([], middleware_test_utils:calls(oz_worker_rpc))
     end} || Endpoint = {Method, Path} <- ?MESSAGE_ENDPOINTS].
 
 
 %% @private
 cluster_must_be_deployed() ->
-    [{title("cluster not deployed", Endpoint), fun() ->
-        in_cluster(onezone),
+    [{middleware_test_utils:title("cluster not deployed", Endpoint), fun() ->
+        middleware_test_utils:in_cluster(onezone),
         cluster_is_not_deployed(),
-        ?assertEqual(?ERROR_NOT_FOUND, middleware_test_utils:request(Method, Path, member()))
+        ?assertEqual(
+            ?ERROR_NOT_FOUND,
+            middleware_test_utils:request(Method, Path, middleware_test_utils:member())
+        )
     end} || Endpoint = {Method, Path} <- [{'GET', ?CONFIGURATION_PATH} | ?POLICIES_ENDPOINTS]].
 
 
 %% @private
-worker_of_the_onezone_must_be_healthy() ->
-    [{title("oz-worker down", Endpoint), fun() ->
-        in_cluster(onezone),
-        meck:expect(service, is_healthy, fun(?SERVICE_OZW) -> false end),
-        ?assertEqual(
-            ?ERR_SERVICE_UNAVAILABLE, middleware_test_utils:request(Method, Path, member())
-        )
-    end} || Endpoint = {Method, Path} <- ?POLICIES_ENDPOINTS ++ ?MESSAGE_ENDPOINTS].
-
-
-%% @private
-other_services_of_the_onezone_must_be_healthy() ->
-    [{title("another service down", Endpoint), fun() ->
-        in_cluster(onezone),
-        meck:expect(service, all_healthy_ignoring_ones3, fun() -> false end),
-        ?assertEqual(
-            ?ERR_SERVICE_UNAVAILABLE, middleware_test_utils:request(Method, Path, member())
-        )
-    end} || Endpoint = {Method, Path} <- ?POLICIES_ENDPOINTS ++ ?MESSAGE_ENDPOINTS].
+services_of_the_onezone_must_be_healthy(Requirement) ->
+    middleware_test_utils:every_endpoint_needs_healthy(
+        Requirement,
+        ?POLICIES_ENDPOINTS ++ ?MESSAGE_ENDPOINTS,
+        #{cluster_type => onezone, client => fun middleware_test_utils:member/0}
+    ).
 
 
 configuration_is_returned_while_the_services_are_down() ->
-    in_cluster(onezone),
-    services_are_down(),
+    middleware_test_utils:in_cluster(onezone),
+    middleware_test_utils:services_are_down(),
     ?assertMatch(#{<<"cluster">> := _}, configuration()).
 
 
 deployment_is_started_while_the_services_are_down() ->
-    in_cluster(onezone),
+    middleware_test_utils:in_cluster(onezone),
     cluster_is_not_deployed(),
     task_is_started(),
-    services_are_down(),
+    middleware_test_utils:services_are_down(),
     ?assertEqual(?TASK_STARTED, deploy(?LEAST_DEPLOYMENT)).
 
 
 onezone_is_described_while_the_services_are_down() ->
-    services_are_down(),
+    middleware_test_utils:services_are_down(),
     ?assertEqual(?ZONE_INFO, zone_info()).
 
 
@@ -746,9 +757,7 @@ reset() ->
     Handlers = handlers(),
     middleware_test_utils:reset(Handlers),
     meck:reset(?MOCKED_WITH_PASSTHROUGH ++ ?MOCKED_WHOLE),
-    lists:foreach(fun(Handler) ->
-        meck:expect(Handler, process, fun(State) -> meck:passthrough([State]) end)
-    end, Handlers),
+    middleware_test_utils:process_runs(Handlers),
     meck:expect(service, apply_sync, fun(_, _, _) -> error(action_not_announced) end),
     meck:expect(service, apply_async, fun(_, _, _) -> error(action_not_announced) end),
     run_steps_in_place_of_the_executor(),
@@ -760,7 +769,7 @@ reset() ->
     onepanel_env:set(service_step_retry_delay, 0),
 
     services_are(?SERVICES),
-    markers_set([?PROGRESS_CLUSTER, ?PROGRESS_READY]),
+    middleware_test_utils:markers_set([?PROGRESS_CLUSTER, ?PROGRESS_READY]),
     meck:expect(hosts, self, fun() -> "host1" end),
     meck:expect(nodes, local, fun(?SERVICE_OZW) -> ?WORKER_NODE end),
     meck:expect(onepanel_db, get_nodes, fun() -> ?PANEL_NODES end),
@@ -833,11 +842,6 @@ step(Step) ->
 
 
 %% @private
-in_cluster(ClusterType) ->
-    onepanel_env:set(cluster_type, ClusterType).
-
-
-%% @private
 %% Makes the store of services hold the given ones: the hosts and the
 %% context of each, by its name.
 services_are(Services) ->
@@ -851,19 +855,8 @@ services_are(Services) ->
 
 
 %% @private
-services_are_down() ->
-    meck:expect(service, is_healthy, fun(_Service) -> false end),
-    meck:expect(service, all_healthy_ignoring_ones3, fun() -> false end).
-
-
-%% @private
-markers_set(Markers) ->
-    meck:expect(onepanel_deployment, is_set, fun(Marker) -> lists:member(Marker, Markers) end).
-
-
-%% @private
 cluster_is_not_deployed() ->
-    markers_set([]).
+    middleware_test_utils:markers_set([]).
 
 
 %% @private
@@ -910,19 +903,6 @@ registration_token(Domain) ->
 
 
 %% @private
-%% Makes a request whose handling the panel logs, without the log's entry in
-%% the tests' output.
-without_logging(Request) ->
-    #{level := Level} = logger:get_primary_config(),
-    logger:set_primary_config(level, none),
-    try
-        Request()
-    after
-        logger:set_primary_config(level, Level)
-    end.
-
-
-%% @private
 task_is_started() ->
     meck:expect(service, apply_async, fun(_Service, _Action, _Ctx) -> ?TASK_ID end).
 
@@ -930,13 +910,6 @@ task_is_started() ->
 %% @private
 started_action() ->
     [meck:capture(first, service, apply_async, ['_', '_', '_'], N) || N <- [1, 2, 3]].
-
-
-%% @private
-%% A member of the cluster with every privilege of a cluster: which of them
-%% an endpoint asks for is the matter of the table of who may call it.
-member() ->
-    ?MEMBER_CLIENT(privileges:cluster_admin()).
 
 
 %% @private
@@ -948,59 +921,37 @@ every_policy() ->
 %% Asks for a deployment. The handler logs the request it got, which stays
 %% out of the tests' output.
 deploy(Configuration) ->
-    without_logging(fun() ->
-        middleware_test_utils:post(?CONFIGURATION_PATH, member(), Configuration)
+    middleware_test_utils:without_logging(fun() ->
+        middleware_test_utils:post(
+            ?CONFIGURATION_PATH, middleware_test_utils:member(), Configuration
+        )
     end).
 
 
 %% @private
 configuration() ->
-    json_body(middleware_test_utils:get(?CONFIGURATION_PATH, member())).
+    middleware_test_utils:json_body(
+        middleware_test_utils:get(?CONFIGURATION_PATH, middleware_test_utils:member())
+    ).
 
 
 %% @private
 change_policies(Change) ->
-    middleware_test_utils:patch(?POLICIES_PATH, member(), Change).
+    middleware_test_utils:patch(?POLICIES_PATH, middleware_test_utils:member(), Change).
 
 
 %% @private
 change_message(Change) ->
-    middleware_test_utils:patch(?MESSAGE_PATH, member(), Change).
+    middleware_test_utils:patch(?MESSAGE_PATH, middleware_test_utils:member(), Change).
 
 
 %% @private
 zone_info() ->
-    json_body(middleware_test_utils:get(?ZONE_INFO_PATH, member())).
-
-
-%% @private
-%% The arguments of the calls of a mocked function, in order.
-calls_of(Module, Function) ->
-    [Args || {Called, Args} <- calls(Module), Called == Function].
-
-
-%% @private
-%% The calls of a mocked module, in order, those that failed too.
-calls(Module) ->
-    lists:map(fun
-        ({_Pid, {_Module, Function, Args}, _Result}) -> {Function, Args};
-        ({_Pid, {_Module, Function, Args}, _Class, _Reason, _Stacktrace}) -> {Function, Args}
-    end, meck:history(Module)).
-
-
-%% @private
-%% The body of a successful answer as its client reads it.
-json_body({ok, #rest_resp{code = ?HTTP_200_OK, body = Body}}) ->
-    json_utils:decode(json_utils:encode(Body)).
+    middleware_test_utils:json_body(
+        middleware_test_utils:get(?ZONE_INFO_PATH, middleware_test_utils:member())
+    ).
 
 
 %% @private
 handlers() ->
-    lists:usort([middleware_test_utils:handler_of(RestReq)
-        || {_Route, RestReq = #rest_req{b_gri = #b_gri{type = onp_zone}}}
-            <- middleware_test_utils:routes()]).
-
-
-%% @private
-title(What, {Method, Path}) ->
-    lists:flatten(io_lib:format("~ts: ~ts ~ts", [What, Method, Path])).
+    middleware_test_utils:handlers_of(middleware_test_utils:routes_of({gri_type, onp_zone})).

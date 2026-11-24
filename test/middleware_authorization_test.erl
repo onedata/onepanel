@@ -231,9 +231,6 @@
     {root, ?ROOT_CLIENT}
 ]).
 
-%% What stands for a path binding in a request.
--define(BOUND_VALUE, <<"someId">>).
-
 
 %%%===================================================================
 %%% Tests
@@ -248,18 +245,21 @@ every_row_has_a_route_test() ->
     ?assertEqual([], endpoints_in_table() -- routed_endpoints()).
 
 
+%% Everything but the authorization is made to pass: the services are healthy,
+%% the bodies valid, and validate/1 and process/1 of every handler accept.
 who_may_call_test_() ->
-    {setup, fun setup/0, fun middleware_test_utils:teardown/1, [
-        {title(Method, Path), fun() -> assert_callable_by(Who, Method, Path) end}
-        || {Method, Path, Who} <- ?WHO_MAY_CALL, Who /= by_state
-    ]}.
+    {setup, fun middleware_test_utils:accept_every_handler/0, fun middleware_test_utils:teardown/1,
+        [{middleware_test_utils:title({Method, Path}), fun() ->
+            assert_callable_by(Who, Method, Path)
+        end} || {Method, Path, Who} <- ?WHO_MAY_CALL, Who /= by_state]
+    }.
 
 
 %% @private
 assert_callable_by(Who, Method, Path) ->
     Clients = ?CLIENTS ++ [member_with_every_other_privilege(Who)],
     lists:foreach(fun({ClusterType, BodySpec}) ->
-        onepanel_env:set(cluster_type, ClusterType),
+        middleware_test_utils:in_cluster(ClusterType),
         Body = middleware_test_bodies:valid(BodySpec),
         ExpAnswers = [{Name, expected_answer(Who, Name)} || {Name, _Client} <- Clients],
         Answers = [{Name, answer(Method, Path, Client, Body)} || {Name, Client} <- Clients],
@@ -287,23 +287,6 @@ member_with_every_other_privilege(_Who) ->
 
 
 %% @private
-%% Everything but the authorization is made to pass: the services are healthy,
-%% the bodies valid, and validate/1 and process/1 of every handler accept.
-setup() ->
-    Handlers = middleware_test_utils:routed_handlers(),
-    middleware_test_utils:setup(Handlers),
-    middleware_test_utils:reset(Handlers),
-    lists:foreach(fun(Handler) ->
-        meck:expect(Handler, validate, fun(_State) -> ok end),
-        meck:expect(Handler, process, fun(_State) -> ok end)
-    end, Handlers),
-    % the one handler with init_state/2 reads its storage before the client is authorized
-    meck:new([op_worker_storage, storage_middleware_handler_utils], [passthrough, no_link]),
-    meck:expect(op_worker_storage, exists, fun(_StorageId) -> true end),
-    meck:expect(storage_middleware_handler_utils, get_storage, fun(_StorageId) -> {ok, #{}} end).
-
-
-%% @private
 expected_answer(Who, Client) ->
     case {may_call(Who, Client), Client} of
         {true, _} -> processed;
@@ -323,20 +306,11 @@ may_call(root_only, _Client) -> false.
 
 %% @private
 answer(Method, Path, Client, Body) ->
-    case middleware_test_utils:request(Method, with_bound_values(Path), Client, Body) of
+    BoundPath = middleware_test_utils:with_bindings(Path, #{}),
+    case middleware_test_utils:request(Method, BoundPath, Client, Body) of
         ok -> processed;
         {error, _} = Error -> eunit_utils:erase_ctx_if_error(Error)
     end.
-
-
-%% @private
-%% "/provider/spaces/:id" -> "/provider/spaces/someId"
-with_bound_values(Path) ->
-    Segments = [case Segment of
-        <<":", _/binary>> -> ?BOUND_VALUE;
-        _ -> Segment
-    end || Segment <- binary:split(Path, <<"/">>, [global])],
-    str_utils:join_binary(Segments, <<"/">>).
 
 
 %% @private
@@ -355,8 +329,3 @@ routed_endpoints() ->
 %% @private
 endpoints_in_table() ->
     [{Method, Path} || {Method, Path, _Who} <- ?WHO_MAY_CALL].
-
-
-%% @private
-title(Method, Path) ->
-    lists:flatten(io_lib:format("~ts ~ts", [Method, Path])).

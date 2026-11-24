@@ -51,8 +51,10 @@ storage_import_test_() ->
         fun scan_is_stopped/0,
         fun example_of_a_manual_import_is_returned/0
     ]
-    ++ every_endpoint_needs_op_worker_healthy()
-    ++ every_endpoint_needs_the_other_services_healthy()
+    ++ middleware_test_utils:every_endpoint_needs_healthy(?SERVICE_OPW, ?ENDPOINTS, #{})
+    ++ middleware_test_utils:every_endpoint_needs_healthy(
+        all_healthy_ignoring_ones3, ?ENDPOINTS, #{}
+    )
     }}.
 
 
@@ -133,28 +135,6 @@ example_of_a_manual_import_is_returned() ->
     ).
 
 
-%% @private
-every_endpoint_needs_op_worker_healthy() ->
-    [{title("op-worker down", Endpoint), fun() ->
-        meck:expect(service, is_healthy, fun(?SERVICE_OPW) -> false end),
-        ?assertEqual(
-            ?ERR_SERVICE_UNAVAILABLE,
-            middleware_test_utils:request(Method, Path, ?ROOT_CLIENT)
-        )
-    end} || Endpoint = {Method, Path} <- ?ENDPOINTS].
-
-
-%% @private
-every_endpoint_needs_the_other_services_healthy() ->
-    [{title("another service down", Endpoint), fun() ->
-        meck:expect(service, all_healthy_ignoring_ones3, fun() -> false end),
-        ?assertEqual(
-            ?ERR_SERVICE_UNAVAILABLE,
-            middleware_test_utils:request(Method, Path, ?ROOT_CLIENT)
-        )
-    end} || Endpoint = {Method, Path} <- ?ENDPOINTS].
-
-
 %%%===================================================================
 %%% Internal functions
 %%%===================================================================
@@ -176,8 +156,3 @@ get_stats(Period, Metrics) ->
     middleware_test_utils:request('GET', ?STATS_PATH, ?MEMBER_CLIENT([]), #{
         <<"period">> => Period, <<"metrics">> => Metrics
     }).
-
-
-%% @private
-title(Condition, {Method, Path}) ->
-    lists:flatten(io_lib:format("~ts: ~ts ~ts", [Condition, Method, Path])).

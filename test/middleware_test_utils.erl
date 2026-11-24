@@ -6,9 +6,12 @@
 %%% @end
 %%%-------------------------------------------------------------------
 %%% @doc
-%%% Utilities of the unit tests of the REST API layer: a request is made in
-%%% REST terms and passes through everything behind the HTTP server, down to
-%%% the mocked process/1 of its handler.
+%%% Utilities of the unit tests of the REST API layer. A request is made in
+%%% REST terms and enters at rest_handler:handle_request/4: the production
+%%% routes match it, the middleware and the handler serve it. What the REST
+%%% handler does around that call stays out: the authentication of the
+%%% client, the decoding of the input and the translation of an error into
+%%% a response.
 %%% @end
 %%%-------------------------------------------------------------------
 -module(middleware_test_utils).
@@ -18,19 +21,32 @@
 
 %% Routes
 -export([routes/0, handler_of/1, routed_handlers/0]).
+-export([routes_of/1, handlers_of/1, endpoints_of/2, with_bindings/2]).
 %% Fixture
--export([setup/1, teardown/1, reset/1]).
+-export([setup/1, teardown/1, reset/1, process_runs/1, accept_every_handler/0]).
+%% Cluster type
+-export([in_cluster/1, in_each_cluster/1]).
 %% Requests
 -export([get/2, post/3, put/3, patch/3, delete/2, request/4, request/3]).
+-export([member/0, member/1, json_body/1, json/1]).
 %% Mocked process/1 of a handler
 -export([mock_process/2, input_given_to_process/1]).
+%% Mocked modules
+-export([calls/1, calls_of/2, requests_to_onezone/0, services_are_down/0, markers_set/1]).
+%% Tests shared by the areas
+-export([every_endpoint_needs_healthy/3]).
+%% Titles and logs
+-export([title/1, title/2, without_logging/1]).
 
 -type result() :: ok | {ok, #rest_resp{}} | errors:error().
 -type route() :: {onedata:cluster_type(), rest_handler:method(), Path :: binary()}.
+-type endpoint() :: {rest_handler:method(), Path :: binary()}.
+%% The routes of an area: by the type of their GRI, or by the modules that
+%% list them.
+-type selector() :: {gri_type, atom()} | {route_modules, [module()]}.
+-type test() :: {Title :: string(), fun(() -> term())}.
 
--export_type([route/0]).
-
--define(CLUSTER_TYPES, [oneprovider, onezone]).
+-export_type([route/0, endpoint/0]).
 
 
 %%%===================================================================
@@ -73,6 +89,56 @@ routed_handlers() ->
         (Handler = handler_of(RestReq)) /= undefined]).
 
 
+%%--------------------------------------------------------------------
+%% @doc
+%% Returns the routes of an area, in the order of routes/0.
+%% @end
+%%--------------------------------------------------------------------
+-spec routes_of(selector()) -> [{route(), #rest_req{}}].
+routes_of({gri_type, Type}) ->
+    [Route || Route = {_, #rest_req{b_gri = #b_gri{type = RouteType}}} <- routes(),
+        RouteType == Type];
+routes_of({route_modules, Modules}) ->
+    Listed = lists:flatmap(fun(Module) -> Module:routes() end, Modules),
+    [Route || Route = {{_ClusterType, _Method, Path}, RestReq} <- routes(),
+        lists:member({Path, RestReq}, Listed)].
+
+
+-spec handlers_of([{route(), #rest_req{}}]) -> [middleware_handler_behaviour:t()].
+handlers_of(Routes) ->
+    lists:usort([handler_of(RestReq) || {_Route, RestReq} <- Routes]).
+
+
+%%--------------------------------------------------------------------
+%% @doc
+%% Returns the routes as they are requested: with a value in place of each
+%% binding of the path (see with_bindings/2).
+%% @end
+%%--------------------------------------------------------------------
+-spec endpoints_of([{route(), #rest_req{}}], #{Name :: binary() => Value :: binary()}) ->
+    [route()].
+endpoints_of(Routes, Bindings) ->
+    [{ClusterType, Method, with_bindings(Path, Bindings)}
+        || {{ClusterType, Method, Path}, _RestReq} <- Routes].
+
+
+%%--------------------------------------------------------------------
+%% @doc
+%% Puts in place of each binding of a path the value given under its name,
+%% or else the name itself:
+%% "/provider/spaces/:id/auto-cleaning/reports/:report_id" with
+%% #{<<"id">> => <<"space1">>} gives
+%% "/provider/spaces/space1/auto-cleaning/reports/report_id".
+%% @end
+%%--------------------------------------------------------------------
+-spec with_bindings(Path :: binary(), #{Name :: binary() => Value :: binary()}) -> binary().
+with_bindings(Path, Bindings) ->
+    str_utils:join_binary(lists:map(fun
+        (<<":", Name/binary>>) -> maps:get(Name, Bindings, Name);
+        (Segment) -> Segment
+    end, binary:split(Path, <<"/">>, [global])), <<"/">>).
+
+
 %%%===================================================================
 %%% Fixture
 %%%===================================================================
@@ -100,7 +166,8 @@ teardown(_) ->
 %%--------------------------------------------------------------------
 %% @doc
 %% Brings back the state each test starts from: a Oneprovider cluster with
-%% healthy services, and no process/1 mocked.
+%% healthy services. The process/1 of each handler raises until the test
+%% sets its result (mock_process/2) or lets it run (process_runs/1).
 %% @end
 %%--------------------------------------------------------------------
 -spec reset([middleware_handler_behaviour:t()]) -> ok.
@@ -113,6 +180,65 @@ reset(Handlers) ->
         meck:expect(Handler, process, fun(_State) -> error(process_not_mocked) end)
     end, Handlers),
     ok.
+
+
+%%--------------------------------------------------------------------
+%% @doc
+%% Lets the handlers' own process/1 run in place of the mock that reset/1
+%% sets.
+%% @end
+%%--------------------------------------------------------------------
+-spec process_runs([middleware_handler_behaviour:t()]) -> ok.
+process_runs(Handlers) ->
+    lists:foreach(fun(Handler) ->
+        meck:expect(Handler, process, fun(State) -> meck:passthrough([State]) end)
+    end, Handlers).
+
+
+%%--------------------------------------------------------------------
+%% @doc
+%% Sets up every routed handler, once, so that only what comes before its
+%% validate/1 can refuse a request: the services are healthy, and validate/1
+%% and process/1 of every handler accept. The teardown is teardown/1.
+%% @end
+%%--------------------------------------------------------------------
+-spec accept_every_handler() -> ok.
+accept_every_handler() ->
+    Handlers = routed_handlers(),
+    setup(Handlers),
+    reset(Handlers),
+    lists:foreach(fun(Handler) ->
+        meck:expect(Handler, validate, fun(_State) -> ok end),
+        meck:expect(Handler, process, fun(_State) -> ok end)
+    end, Handlers),
+    % the one handler with init_state/2 reads its storage before the client is authorized
+    meck:new([op_worker_storage, storage_middleware_handler_utils], [passthrough, no_link]),
+    meck:expect(op_worker_storage, exists, fun(_StorageId) -> true end),
+    meck:expect(storage_middleware_handler_utils, get_storage, fun(_StorageId) -> {ok, #{}} end).
+
+
+%%%===================================================================
+%%% Cluster type
+%%%===================================================================
+
+
+-spec in_cluster(onedata:cluster_type()) -> ok.
+in_cluster(ClusterType) ->
+    onepanel_env:set(cluster_type, ClusterType).
+
+
+%%--------------------------------------------------------------------
+%% @doc
+%% Runs each test in each cluster type, titled with its name and the type.
+%% A test is given with its name by ?TEST(Name).
+%% @end
+%%--------------------------------------------------------------------
+-spec in_each_cluster([{Name :: string(), fun(() -> term())}]) -> [test()].
+in_each_cluster(Tests) ->
+    [{title(Name, ClusterType), fun() ->
+        in_cluster(ClusterType),
+        Test()
+    end} || {Name, Test} <- Tests, ClusterType <- ?CLUSTER_TYPES].
 
 
 %%%===================================================================
@@ -171,6 +297,58 @@ request(Method, Path, Client) ->
     rest_handler:handle_request(RestReq, Bindings, Client, middleware_test_bodies:valid(BodySpec)).
 
 
+%%--------------------------------------------------------------------
+%% @doc
+%% A member of the cluster with every privilege of a cluster: which of them
+%% an endpoint asks for is the matter of the table of who may call it.
+%% @end
+%%--------------------------------------------------------------------
+-spec member() -> middleware:client().
+member() ->
+    member(privileges:cluster_admin()).
+
+
+%%--------------------------------------------------------------------
+%% @doc
+%% A member of the cluster as the panel of the current cluster type
+%% authenticates one: with the user's details from Onezone and with what
+%% the panel takes to Onezone for it. It reads the cluster type, so a test
+%% calls it after in_cluster/1.
+%% @end
+%%--------------------------------------------------------------------
+-spec member([privileges:cluster_privilege()]) -> middleware:client().
+member(Privileges) ->
+    (?MEMBER_CLIENT(Privileges))#client{
+        user = #user_details{
+            id = ?MEMBER_ID, full_name = ?MEMBER_FULL_NAME, username = ?MEMBER_USERNAME
+        },
+        zone_credentials = case onepanel_env:get_cluster_type() of
+            oneprovider -> {rest, ?REST_AUTH};
+            onezone -> {rpc, ?RPC_AUTH}
+        end
+    }.
+
+
+%%--------------------------------------------------------------------
+%% @doc
+%% Returns the body of a successful answer as its client reads it.
+%% @end
+%%--------------------------------------------------------------------
+-spec json_body({ok, #rest_resp{}}) -> json_utils:json_term().
+json_body({ok, #rest_resp{code = ?HTTP_200_OK, body = Body}}) ->
+    json(Body).
+
+
+%%--------------------------------------------------------------------
+%% @doc
+%% Returns a term as a client reads it after its encoding to JSON.
+%% @end
+%%--------------------------------------------------------------------
+-spec json(json_utils:json_term()) -> json_utils:json_term().
+json(Term) ->
+    json_utils:decode(json_utils:encode(Term)).
+
+
 %%%===================================================================
 %%% Mocked process/1 of a handler
 %%%===================================================================
@@ -196,6 +374,143 @@ input_given_to_process(Handler) ->
 
 
 %%%===================================================================
+%%% Mocked modules
+%%%===================================================================
+
+
+%%--------------------------------------------------------------------
+%% @doc
+%% Returns the calls of a mocked module, in order, those that failed too.
+%% @end
+%%--------------------------------------------------------------------
+-spec calls(module()) -> [{Function :: atom(), Args :: [term()]}].
+calls(Module) ->
+    lists:map(fun
+        ({_Pid, {_Module, Function, Args}, _Result}) -> {Function, Args};
+        ({_Pid, {_Module, Function, Args}, _Class, _Reason, _Stacktrace}) -> {Function, Args}
+    end, meck:history(Module)).
+
+
+%%--------------------------------------------------------------------
+%% @doc
+%% Returns the arguments of the calls of a mocked function, in order.
+%% @end
+%%--------------------------------------------------------------------
+-spec calls_of(module(), Function :: atom()) -> [Args :: [term()]].
+calls_of(Module, Function) ->
+    [Args || {Called, Args} <- calls(Module), Called == Function].
+
+
+%%--------------------------------------------------------------------
+%% @doc
+%% Returns the arguments of the requests made to the mocked Onezone, in
+%% order.
+%% @end
+%%--------------------------------------------------------------------
+-spec requests_to_onezone() -> [Args :: [term()]].
+requests_to_onezone() ->
+    calls_of(oz_endpoint, request).
+
+
+-spec services_are_down() -> ok.
+services_are_down() ->
+    meck:expect(service, is_healthy, fun(_Service) -> false end),
+    meck:expect(service, all_healthy_ignoring_ones3, fun() -> false end).
+
+
+%%--------------------------------------------------------------------
+%% @doc
+%% Makes the given markers of the deployment's progress the only ones set.
+%% The test's module mocks onepanel_deployment.
+%% @end
+%%--------------------------------------------------------------------
+-spec markers_set([onepanel_deployment:marker()]) -> ok.
+markers_set(Markers) ->
+    meck:expect(onepanel_deployment, is_set, fun(Marker) -> lists:member(Marker, Markers) end).
+
+
+%%%===================================================================
+%%% Tests shared by the areas
+%%%===================================================================
+
+
+%%--------------------------------------------------------------------
+%% @doc
+%% Returns a test for each endpoint: while the requirement fails, a request
+%% to it is refused as unavailable. An endpoint is requested in the cluster
+%% type of its route, or else in the one of the options (a Oneprovider by
+%% default), by the client that the fun of the options returns (root by
+%% default). The fun runs inside the test, after the cluster type is set.
+%% @end
+%%--------------------------------------------------------------------
+-spec every_endpoint_needs_healthy(
+    middleware_handler_behaviour:availability_level(),
+    [endpoint() | route()],
+    #{cluster_type => onedata:cluster_type(), client => fun(() -> middleware:client())}
+) ->
+    [test()].
+every_endpoint_needs_healthy(Requirement, Endpoints, Options) ->
+    Client = maps:get(client, Options, fun() -> ?ROOT_CLIENT end),
+    [{title(failure_of(Requirement), Endpoint), fun() ->
+        {ClusterType, Method, Path} = route_of(Endpoint, Options),
+        in_cluster(ClusterType),
+        fail(Requirement),
+        ?assertEqual(?ERR_SERVICE_UNAVAILABLE, request(Method, Path, Client()))
+    end} || Endpoint <- Endpoints].
+
+
+%%%===================================================================
+%%% Titles and logs
+%%%===================================================================
+
+
+%%--------------------------------------------------------------------
+%% @doc
+%% Returns the title of a test of an endpoint or a route: "GET /path" or
+%% "oneprovider GET /path".
+%% @end
+%%--------------------------------------------------------------------
+-spec title(endpoint() | route()) -> string().
+title({Method, Path}) ->
+    format("~ts ~ts", [Method, Path]);
+title({ClusterType, Method, Path}) ->
+    format("~ts ~ts ~ts", [ClusterType, Method, Path]).
+
+
+%%--------------------------------------------------------------------
+%% @doc
+%% Returns the title of a test of what it checks on what: "What: GET /path",
+%% "What: GET /path (oneprovider)" or "What: Detail".
+%% @end
+%%--------------------------------------------------------------------
+-spec title(What, endpoint() | route() | What) -> string() when
+    What :: io_lib:chars() | atom() | binary().
+title(What, {Method, Path}) ->
+    format("~ts: ~ts ~ts", [What, Method, Path]);
+title(What, {ClusterType, Method, Path}) ->
+    format("~ts: ~ts ~ts (~ts)", [What, Method, Path, ClusterType]);
+title(What, Detail) ->
+    format("~ts: ~ts", [What, Detail]).
+
+
+%%--------------------------------------------------------------------
+%% @doc
+%% Makes a request whose failure the panel logs, without the log's entry
+%% among the results of the tests.
+%% @end
+%%--------------------------------------------------------------------
+-spec without_logging(fun(() -> Result)) -> Result.
+without_logging(Request) ->
+    #{level := Level} = logger:get_primary_config(),
+    logger:set_primary_config(level, none),
+    try
+        Request()
+    after
+        logger:set_primary_config(level, Level)
+    end.
+
+
+%%%===================================================================
 %%% Internal functions
 %%%===================================================================
 
@@ -205,8 +520,9 @@ input_given_to_process(Handler) ->
     {#rest_req{}, cowboy_router:bindings()} | no_return().
 find_route(Method, Path) ->
     ClusterType = onepanel_env:get_cluster_type(),
+    Dispatch = dispatch(ClusterType),
     Request = #{host => <<"localhost">>, path => <<?REST_API_PREFIX, Path/binary>>},
-    try cowboy_router:execute(Request, #{dispatch => dispatch(ClusterType)}) of
+    try cowboy_router:execute(Request, #{dispatch => Dispatch}) of
         {ok, #{bindings := Bindings}, #{handler_opts := #{Method := RestReq}}} ->
             {RestReq, Bindings};
         _ ->
@@ -231,3 +547,35 @@ dispatch(ClusterType) ->
         Dispatch ->
             Dispatch
     end.
+
+
+%% @private
+-spec route_of(endpoint() | route(), #{cluster_type => onedata:cluster_type()}) -> route().
+route_of({_ClusterType, _Method, _Path} = Route, _Options) ->
+    Route;
+route_of({Method, Path}, Options) ->
+    {maps:get(cluster_type, Options, oneprovider), Method, Path}.
+
+
+%% @private
+-spec failure_of(middleware_handler_behaviour:availability_level()) -> string().
+failure_of(all_healthy_ignoring_ones3) ->
+    "another service down";
+failure_of(Service) ->
+    atom_to_list(Service) ++ " down".
+
+
+%% @private
+%% Makes the requirement fail. Of the services only the one required is
+%% answered: a request that asks about another fails, but not as unavailable.
+-spec fail(middleware_handler_behaviour:availability_level()) -> ok.
+fail(all_healthy_ignoring_ones3) ->
+    meck:expect(service, all_healthy_ignoring_ones3, fun() -> false end);
+fail(Service) ->
+    meck:expect(service, is_healthy, fun(Asked) when Asked == Service -> false end).
+
+
+%% @private
+-spec format(io:format(), [term()]) -> string().
+format(Format, Args) ->
+    lists:flatten(io_lib:format(Format, Args)).

@@ -17,11 +17,6 @@
 
 -include("middleware_test.hrl").
 
--define(CLUSTER_TYPES, [oneprovider, onezone]).
-
-%% What stands for a path binding in a request.
--define(BOUND_VALUE, "someId").
-
 -define(METHODS_WITH_BODY, ['POST', 'PUT', 'PATCH']).
 
 -define(SUPPORT_HANDLER, space_support_create_middleware_handler).
@@ -49,16 +44,17 @@ http_test_() ->
 
 %% @private
 every_route_reaches_its_handler() ->
-    [{title(Route), fun() ->
+    [{middleware_test_utils:title(Route), fun() ->
         Handler = middleware_test_utils:handler_of(RestReq),
         meck:reset(Handler),
         HasBody = lists:member(Method, ?METHODS_WITH_BODY),
         Input = middleware_test_bodies:valid(BodySpec),
+        BoundPath = binary_to_list(middleware_test_utils:with_bindings(Path, #{})),
         Answer = case HasBody of
             true ->
-                request(ClusterType, Method, with_bound_values(Path), {json, Input});
+                request(ClusterType, Method, BoundPath, {json, Input});
             false ->
-                PathAndQuery = with_bound_values(Path) ++ query_string(Input),
+                PathAndQuery = BoundPath ++ query_string(Input),
                 request(ClusterType, Method, PathAndQuery, none)
         end,
         ?assertMatch({?HTTP_204_NO_CONTENT, _Headers, <<>>}, Answer),
@@ -179,21 +175,9 @@ setup() ->
         {ok, _} = application:ensure_all_started(App)
     end, [cowboy, yamerl, inets]),
 
-    Handlers = middleware_test_utils:routed_handlers(),
-    middleware_test_utils:setup(Handlers),
-    middleware_test_utils:reset(Handlers),
-    lists:foreach(fun(Handler) ->
-        meck:expect(Handler, validate, fun(_State) -> ok end),
-        meck:expect(Handler, process, fun(_State) -> ok end)
-    end, Handlers),
-    meck:new(
-        [rest_auth, op_worker_storage, storage_middleware_handler_utils],
-        [passthrough, no_link]
-    ),
+    middleware_test_utils:accept_every_handler(),
+    meck:new(rest_auth, [passthrough, no_link]),
     meck:expect(rest_auth, authenticate, fun(Req) -> {{true, ?ROOT_CLIENT}, Req} end),
-    % the one handler with init_state/2 reads its storage before it gets to process/1
-    meck:expect(op_worker_storage, exists, fun(_StorageId) -> true end),
-    meck:expect(storage_middleware_handler_utils, get_storage, fun(_StorageId) -> {ok, #{}} end),
 
     lists:foreach(fun(ClusterType) ->
         Dispatch = cowboy_router:compile([{'_', https_listener:cowboy_routes(ClusterType)}]),
@@ -225,7 +209,7 @@ listener(ClusterType) ->
 ) ->
     {Code :: integer(), Headers :: [{string(), string()}], Body :: binary()}.
 request(ClusterType, Method, PathAndQuery, Content) ->
-    onepanel_env:set(cluster_type, ClusterType),
+    middleware_test_utils:in_cluster(ClusterType),
     Url = lists:flatten(io_lib:format("http://127.0.0.1:~B~ts~ts", [
         ranch:get_port(listener(ClusterType)), ?REST_API_PREFIX, PathAndQuery
     ])),
@@ -246,15 +230,6 @@ request(ClusterType, Method, PathAndQuery, Content) ->
 
 
 %% @private
-%% "/provider/spaces/:id" -> "/provider/spaces/someId"
-with_bound_values(Path) ->
-    lists:flatten(lists:join("/", [case Segment of
-        <<":", _/binary>> -> ?BOUND_VALUE;
-        _ -> binary_to_list(Segment)
-    end || Segment <- binary:split(Path, <<"/">>, [global])])).
-
-
-%% @private
 %% The input of a method that takes no body, as a query string.
 query_string(Input) when map_size(Input) == 0 ->
     "";
@@ -263,8 +238,3 @@ query_string(Input) ->
         io_lib:format("~ts=~ts", [Name, str_utils:to_binary(Value)])
         || {Name, Value} <- maps:to_list(Input)
     ])).
-
-
-%% @private
-title({ClusterType, Method, Path}) ->
-    lists:flatten(io_lib:format("~ts ~ts ~ts", [ClusterType, Method, Path])).

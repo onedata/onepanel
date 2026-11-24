@@ -27,9 +27,6 @@
 %% requests.
 -define(HOSTS, ["host1", "host2"]).
 
--define(MEMBER, ?MEMBER_CLIENT([])).
--define(ADMIN, ?MEMBER_CLIENT([?CLUSTER_UPDATE])).
-
 -define(JOIN_TOKEN, <<"token1">>).
 -define(CLUSTER_IPS, #{
     isConfigured => true,
@@ -64,8 +61,8 @@ hosts_test_() ->
 
 %% @private
 hosts_are_listed_in_order() ->
-    [{title("hosts listed", ClusterType), fun() ->
-        in_cluster(ClusterType),
+    [{middleware_test_utils:title("hosts listed", ClusterType), fun() ->
+        middleware_test_utils:in_cluster(ClusterType),
         meck:expect(service_onepanel, get_hosts, fun() -> ["host2", "host1"] end),
         ?assertEqual(
             {ok, #rest_resp{code = ?HTTP_200_OK, body = [<<"host1">>, <<"host2">>]}},
@@ -76,8 +73,8 @@ hosts_are_listed_in_order() ->
 
 %% @private
 details_of_the_node_are_returned_to_anyone() ->
-    [{title("details of the node", ClusterType), fun() ->
-        in_cluster(ClusterType),
+    [{middleware_test_utils:title("details of the node", ClusterType), fun() ->
+        middleware_test_utils:in_cluster(ClusterType),
         ?assertEqual(
             {ok, #rest_resp{code = ?HTTP_200_OK, body = #{
                 <<"hostname">> => <<"host1">>, <<"clusterType">> => ClusterType
@@ -89,8 +86,8 @@ details_of_the_node_are_returned_to_anyone() ->
 
 %% @private
 host_is_added() ->
-    [{title("host added", ClusterType), fun() ->
-        in_cluster(ClusterType),
+    [{middleware_test_utils:title("host added", ClusterType), fun() ->
+        middleware_test_utils:in_cluster(ClusterType),
         Added = #{hostname => <<"host3">>},
         executor_returns(step_done(?SERVICE_PANEL, extend_cluster, [{"host1", Added}])),
         ?assertEqual(
@@ -113,8 +110,8 @@ failed_addition_is_reported_with_its_host() ->
 
 %% @private
 host_is_removed() ->
-    [{title("host removed", ClusterType), fun() ->
-        in_cluster(ClusterType),
+    [{middleware_test_utils:title("host removed", ClusterType), fun() ->
+        middleware_test_utils:in_cluster(ClusterType),
         executor_returns(step_done(?SERVICE_PANEL, leave_cluster, [{"host2", ok}])),
         ?assertEqual(ok, middleware_test_utils:delete(<<"/hosts/host2">>, ?ADMIN)),
         ?assertEqual(
@@ -125,8 +122,8 @@ host_is_removed() ->
 
 %% @private
 unknown_host_is_not_removed() ->
-    [{title("unknown host not removed", ClusterType), fun() ->
-        in_cluster(ClusterType),
+    [{middleware_test_utils:title("unknown host not removed", ClusterType), fun() ->
+        middleware_test_utils:in_cluster(ClusterType),
         ?assertEqual(
             ?ERROR_NOT_FOUND, middleware_test_utils:delete(<<"/hosts/host9">>, ?ADMIN)
         )
@@ -135,8 +132,8 @@ unknown_host_is_not_removed() ->
 
 %% @private
 host_with_services_is_not_removed() ->
-    [{title("host with services not removed", ClusterType), fun() ->
-        in_cluster(ClusterType),
+    [{middleware_test_utils:title("host with services not removed", ClusterType), fun() ->
+        middleware_test_utils:in_cluster(ClusterType),
         meck:expect(service_onepanel, is_host_used, fun("host2") -> true end),
         ?assertEqual(
             ?ERROR_NOT_SUPPORTED, middleware_test_utils:delete(<<"/hosts/host2">>, ?ADMIN)
@@ -146,8 +143,8 @@ host_with_services_is_not_removed() ->
 
 %% @private
 guest_joins_a_free_node_to_the_cluster_of_the_token() ->
-    [{title("free node joined", ClusterType), fun() ->
-        in_cluster(ClusterType),
+    [{middleware_test_utils:title("free node joined", ClusterType), fun() ->
+        middleware_test_utils:in_cluster(ClusterType),
         node_is_free(),
         executor_returns(step_done(?SERVICE_PANEL, join_cluster, [{"host1", ok}])),
         ?assertEqual(ok, join_cluster(?GUEST_CLIENT)),
@@ -164,8 +161,8 @@ guest_joins_a_free_node_to_the_cluster_of_the_token() ->
 %% Only the refusal is asserted: which error a guest should get isn't settled
 %% (the code answers "unauthorized", the API's description names a conflict).
 node_in_a_cluster_is_not_joined_to_another() ->
-    [{title("node in a cluster not joined", ClusterType), fun() ->
-        in_cluster(ClusterType),
+    [{middleware_test_utils:title("node in a cluster not joined", ClusterType), fun() ->
+        middleware_test_utils:in_cluster(ClusterType),
         ?assertMatch({error, _}, join_cluster(?GUEST_CLIENT)),
         ?assertEqual(0, meck:num_calls(service, apply_sync, '_'))
     end} || {ClusterType, _MainService, _IpsPath} <- ?CLUSTERS].
@@ -175,8 +172,8 @@ node_in_a_cluster_is_not_joined_to_another() ->
 %% The error's hostname isn't asserted: in what form it should travel isn't
 %% settled (the handler gives it as a list of characters).
 root_is_told_that_the_node_is_in_a_cluster() ->
-    [{title("root's join of a node in a cluster", ClusterType), fun() ->
-        in_cluster(ClusterType),
+    [{middleware_test_utils:title("root's join of a node in a cluster", ClusterType), fun() ->
+        middleware_test_utils:in_cluster(ClusterType),
         ?assertMatch(?ERR_NODE_ALREADY_IN_CLUSTER(_), join_cluster(?ROOT_CLIENT))
     end} || {ClusterType, _MainService, _IpsPath} <- ?CLUSTERS].
 
@@ -189,8 +186,8 @@ invalid_invite_token_is_refused() ->
 
 %% @private
 ips_of_the_hosts_are_returned() ->
-    [{title("IPs of the hosts", IpsPath), fun() ->
-        in_cluster(ClusterType),
+    [{middleware_test_utils:title("IPs of the hosts", IpsPath), fun() ->
+        middleware_test_utils:in_cluster(ClusterType),
         executor_returns(step_done(MainService, format_cluster_ips, [{"host1", ?CLUSTER_IPS}])),
         ?assertEqual(
             {ok, #rest_resp{code = ?HTTP_200_OK, body = ?CLUSTER_IPS}},
@@ -202,8 +199,8 @@ ips_of_the_hosts_are_returned() ->
 
 %% @private
 ips_of_the_hosts_are_set() ->
-    [{title("IPs of the hosts set", IpsPath), fun() ->
-        in_cluster(ClusterType),
+    [{middleware_test_utils:title("IPs of the hosts set", IpsPath), fun() ->
+        middleware_test_utils:in_cluster(ClusterType),
         executor_returns(step_done(MainService, set_cluster_ips, [{"host1", ok}])),
         ?assertEqual(
             ok,
@@ -222,23 +219,17 @@ ips_of_the_hosts_are_set() ->
 
 %% @private
 setting_the_ips_needs_the_services_healthy() ->
-    [{title("services down", 'PATCH', IpsPath), fun() ->
-        in_cluster(ClusterType),
-        meck:expect(service, all_healthy_ignoring_ones3, fun() -> false end),
-        ?assertEqual(
-            ?ERR_SERVICE_UNAVAILABLE,
-            middleware_test_utils:request('PATCH', IpsPath, ?ROOT_CLIENT)
-        )
-    end} || {ClusterType, _MainService, IpsPath} <- ?CLUSTERS].
+    middleware_test_utils:every_endpoint_needs_healthy(all_healthy_ignoring_ones3, [
+        {ClusterType, 'PATCH', IpsPath} || {ClusterType, _MainService, IpsPath} <- ?CLUSTERS
+    ], #{}).
 
 
 %% @private
 every_other_endpoint_is_served_while_the_services_are_down() ->
     [{title("services down", Method, Path), fun() ->
-        in_cluster(ClusterType),
+        middleware_test_utils:in_cluster(ClusterType),
         node_is_free(),
-        meck:expect(service, is_healthy, fun(_Service) -> false end),
-        meck:expect(service, all_healthy_ignoring_ones3, fun() -> false end),
+        middleware_test_utils:services_are_down(),
         executor_answers_every_action(),
         ?assertNotMatch(
             {error, _}, middleware_test_utils:request(Method, Path, ?ROOT_CLIENT)
@@ -265,20 +256,13 @@ reset() ->
     Handlers = handlers(),
     middleware_test_utils:reset(Handlers),
     meck:reset([service_onepanel, invite_tokens, hosts]),
-    lists:foreach(fun(Handler) ->
-        meck:expect(Handler, process, fun(State) -> meck:passthrough([State]) end)
-    end, Handlers),
+    middleware_test_utils:process_runs(Handlers),
     meck:expect(hosts, self, fun() -> "host1" end),
     meck:expect(service_onepanel, get_hosts, fun() -> ?HOSTS end),
     meck:expect(service_onepanel, is_host_used, fun(_Host) -> false end),
     meck:expect(service_onepanel, available_for_clustering, fun() -> false end),
     meck:expect(invite_tokens, get_cluster_host, fun(_Token) -> "host5" end),
     meck:expect(service, apply_sync, fun(_, _, _) -> error(action_not_announced) end).
-
-
-%% @private
-in_cluster(ClusterType) ->
-    onepanel_env:set(cluster_type, ClusterType).
 
 
 %% @private
@@ -356,21 +340,19 @@ join_cluster(Client) ->
 
 %% @private
 handlers() ->
-    lists:usort([middleware_test_utils:handler_of(RestReq) || {_Route, RestReq} <- routes()]).
+    middleware_test_utils:handlers_of(routes()).
 
 
 %% @private
 %% Every endpoint of the hosts, with a host of the cluster in place of the
 %% binding of its path.
 endpoints() ->
-    [{ClusterType, Method, binary:replace(Path, <<":host">>, <<"host2">>)}
-        || {{ClusterType, Method, Path}, _RestReq} <- routes()].
+    middleware_test_utils:endpoints_of(routes(), #{<<"host">> => <<"host2">>}).
 
 
 %% @private
 routes() ->
-    [Route || Route = {_, #rest_req{b_gri = #b_gri{type = onp_host}}}
-        <- middleware_test_utils:routes()].
+    middleware_test_utils:routes_of({gri_type, onp_host}).
 
 
 %% @private
@@ -379,10 +361,5 @@ is_setting_of_the_ips(Method, Path) ->
 
 
 %% @private
-title(What, ClusterTypeOrPath) ->
-    lists:flatten(io_lib:format("~ts: ~ts", [What, ClusterTypeOrPath])).
-
-
-%% @private
 title(What, Method, Path) ->
-    lists:flatten(io_lib:format("~ts: ~ts ~ts", [What, Method, Path])).
+    middleware_test_utils:title(What, {Method, Path}).

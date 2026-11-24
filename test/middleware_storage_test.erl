@@ -72,8 +72,10 @@ storage_test_() ->
     ]
     ++ modifying_and_removing_need_the_storage_to_exist()
     ++ every_endpoint_needs_a_registered_provider()
-    ++ every_endpoint_needs_op_worker_healthy()
-    ++ every_endpoint_needs_the_other_services_healthy()
+    ++ middleware_test_utils:every_endpoint_needs_healthy(?SERVICE_OPW, ?ENDPOINTS, #{})
+    ++ middleware_test_utils:every_endpoint_needs_healthy(
+        all_healthy_ignoring_ones3, ?ENDPOINTS, #{}
+    )
     }}.
 
 
@@ -210,7 +212,7 @@ details_of_a_storage_are_returned_in_the_types_of_its_model() ->
 %% can't read the input: its process/1 runs here, down to the mocked update.
 storage_is_modified() ->
     Details = #{<<"id">> => <<"storage1">>, <<"verificationPassed">> => true},
-    meck:expect(?MODIFY_HANDLER, process, fun(State) -> meck:passthrough([State]) end),
+    middleware_test_utils:process_runs([?MODIFY_HANDLER]),
     meck:expect(op_worker_storage, update, fun(<<"storage1">>, _Params) -> Details end),
 
     ?assertEqual(
@@ -276,7 +278,7 @@ storage_that_supports_a_space_is_not_removed() ->
 
 %% @private
 modifying_and_removing_need_the_storage_to_exist() ->
-    [{title("unknown storage", Endpoint), fun() ->
+    [{middleware_test_utils:title("unknown storage", Endpoint), fun() ->
         meck:expect(op_worker_storage, exists, fun(<<"storage1">>) -> false end),
         ?assertEqual(?ERROR_NOT_FOUND, middleware_test_utils:request(Method, Path, ?ROOT_CLIENT))
     end} || Endpoint = {Method, Path} <- ?ENDPOINTS_CHECKING_THAT_THE_STORAGE_EXISTS].
@@ -284,32 +286,10 @@ modifying_and_removing_need_the_storage_to_exist() ->
 
 %% @private
 every_endpoint_needs_a_registered_provider() ->
-    [{title("unregistered provider", Endpoint), fun() ->
+    [{middleware_test_utils:title("unregistered provider", Endpoint), fun() ->
         meck:expect(service_oneprovider, is_registered, fun() -> false end),
         ?assertEqual(
             ?ERR_UNREGISTERED_ONEPROVIDER,
-            middleware_test_utils:request(Method, Path, ?ROOT_CLIENT)
-        )
-    end} || Endpoint = {Method, Path} <- ?ENDPOINTS].
-
-
-%% @private
-every_endpoint_needs_op_worker_healthy() ->
-    [{title("op-worker down", Endpoint), fun() ->
-        meck:expect(service, is_healthy, fun(?SERVICE_OPW) -> false end),
-        ?assertEqual(
-            ?ERR_SERVICE_UNAVAILABLE,
-            middleware_test_utils:request(Method, Path, ?ROOT_CLIENT)
-        )
-    end} || Endpoint = {Method, Path} <- ?ENDPOINTS].
-
-
-%% @private
-every_endpoint_needs_the_other_services_healthy() ->
-    [{title("another service down", Endpoint), fun() ->
-        meck:expect(service, all_healthy_ignoring_ones3, fun() -> false end),
-        ?assertEqual(
-            ?ERR_SERVICE_UNAVAILABLE,
             middleware_test_utils:request(Method, Path, ?ROOT_CLIENT)
         )
     end} || Endpoint = {Method, Path} <- ?ENDPOINTS].
@@ -331,7 +311,8 @@ setup() ->
 
 %% @private
 %% Before each test the provider is registered, the storage of ?STORAGE_PATH
-%% exists and supports no space, and no process/1 is mocked.
+%% exists and supports no space, and process/1 raises until the test sets its
+%% result.
 reset() ->
     middleware_test_utils:reset(?HANDLERS),
     meck:reset([op_worker_storage, service_oneprovider, middleware_handler_utils]),
@@ -372,8 +353,3 @@ s3_storage() ->
         <<"hostname">> => <<"https://s3.example.com">>,
         <<"bucketName">> => <<"bucket1">>
     }.
-
-
-%% @private
-title(Condition, {Method, Path}) ->
-    lists:flatten(io_lib:format("~ts: ~ts ~ts", [Condition, Method, Path])).
