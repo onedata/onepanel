@@ -66,7 +66,6 @@ process(#onp_req_state{input = Data}) ->
         {token, token},
         {size, size},
         {storageId, storage_id},
-        {importedStorage, imported_storage},
         {accountingEnabled, accounting_enabled},
         {dirStatsServiceEnabled, dir_stats_service_enabled}
     ], Data),
