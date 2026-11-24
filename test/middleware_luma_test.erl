@@ -275,27 +275,10 @@ reset() ->
     middleware_test_utils:reset(Handlers),
     meck:reset([middleware_handler_utils, service_oneprovider, op_worker_storage, op_worker_rpc]),
     middleware_test_utils:process_runs(Handlers),
-    run_steps_in_place_of_the_executor(),
+    middleware_test_executor:runs_steps_in_place([?SERVICE_OPW]),
     meck:expect(service_oneprovider, is_registered, fun() -> true end),
     storage_found(#{type => ?STORAGE_TYPE}),
     storage_has_feed(local).
-
-
-%% @private
-%% Makes a service action run its step function at once. The executor
-%% delivers the failure of a step in its own way, so of a request that a step
-%% refuses the tests check only that it fails and what op-worker was asked.
-run_steps_in_place_of_the_executor() ->
-    meck:expect(middleware_handler_utils, service_call, fun(?SERVICE_OPW, Action, Ctx) ->
-        case service_op_worker:Action(Ctx) of
-            {ok, _} = Result -> Result;
-            Result -> {ok, Result}
-        end
-    end),
-    meck:expect(middleware_handler_utils, service_exec, fun(?SERVICE_OPW, Action, Ctx) ->
-        service_op_worker:Action(Ctx),
-        ok
-    end).
 
 
 %% @private

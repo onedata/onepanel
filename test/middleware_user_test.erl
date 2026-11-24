@@ -313,37 +313,15 @@ reset() ->
     middleware_test_utils:reset(Handlers),
     meck:reset(?MOCKED_WITH_PASSTHROUGH ++ ?MOCKED_WHOLE),
     middleware_test_utils:process_runs(Handlers),
-    run_steps_in_place_of_the_executor(),
+    % the four actions of Onezone's users, of one step each
+    middleware_test_executor:runs_steps_in_place([
+        {?SERVICE_OZ, list_users}, {?SERVICE_OZ, add_user}, {?SERVICE_OZ, get_user},
+        {?SERVICE_OZ, set_user_password, {onezone_users, set_user_password}}
+    ]),
 
     meck:expect(service_oneprovider, get_oz_domain, fun() -> ?ZONE_DOMAIN end),
     meck:expect(nodes, any, fun(?SERVICE_OZW) -> {ok, ?WORKER_NODE} end),
     onezone_answers_every_request().
-
-
-%% @private
-%% Makes the four actions of Onezone's users, of one step each, run their
-%% step function at once. The executor takes a step's result that is an
-%% error, or an error that the step throws, for the failure of the action,
-%% and delivers it in its own way: of a request that a step refuses the
-%% tests check only that it fails and what was asked.
-run_steps_in_place_of_the_executor() ->
-    meck:expect(middleware_handler_utils, service_call, fun
-        (?SERVICE_OZ, Action, Ctx, onezone_users, Action) ->
-            try onezone_users:Action(Ctx) of
-                {ok, _} = Result -> Result;
-                {error, _} = Error -> Error;
-                Result -> {ok, Result}
-            catch throw:{error, _} = Error ->
-                Error
-            end
-    end),
-    meck:expect(middleware_handler_utils, service_exec, fun
-        (?SERVICE_OZ, set_user_password, Ctx) ->
-            case onezone_users:set_user_password(Ctx) of
-                {error, _} = Error -> throw(Error);
-                _ -> ok
-            end
-    end).
 
 
 %% @private

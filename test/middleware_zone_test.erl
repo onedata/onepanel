@@ -760,7 +760,11 @@ reset() ->
     meck:reset(?MOCKED_WITH_PASSTHROUGH ++ ?MOCKED_WHOLE),
     middleware_test_utils:process_runs(Handlers),
     middleware_test_executor:fails_unannounced(),
-    run_steps_in_place_of_the_executor(),
+    % reading and changing the policies and a GUI message
+    middleware_test_executor:runs_steps_in_place([
+        {?SERVICE_OZW, get_policies}, {?SERVICE_OZW, set_policies},
+        {?SERVICE_OZ, get_gui_message}, {?SERVICE_OZ, update_gui_message}
+    ]),
 
     onepanel_env:set(onezone_configuration_urn, "/api/v3/onezone/configuration"),
     onepanel_env:set(onezone_compatibility_registry_urn, "/compatibility.json"),
@@ -803,42 +807,6 @@ reset() ->
     end),
     meck:expect(compatibility, check_for_updates, fun(_Resolver, _Mirrors) -> ok end),
     registry_lists_as_compatible([?ZONE_VERSION]).
-
-
-%% @private
-%% Makes the four actions of one step run their step function at once:
-%% reading and changing the policies and a GUI message. The executor
-%% delivers the failure of a step in its own way, so of a request that a
-%% step fails the tests check only that it fails.
-run_steps_in_place_of_the_executor() ->
-    meck:expect(middleware_handler_utils, service_call, fun(?SERVICE_OZW, get_policies) ->
-        {ok, service_oz_worker:get_policies()}
-    end),
-    meck:expect(middleware_handler_utils, service_call, fun
-        (?SERVICE_OZ, get_gui_message, Ctx) ->
-            step(fun() -> {ok, service_onezone:get_gui_message(Ctx)} end)
-    end),
-    meck:expect(middleware_handler_utils, service_exec, fun
-        (?SERVICE_OZW, set_policies, Ctx) ->
-            service_oz_worker:set_policies(Ctx);
-        (?SERVICE_OZ, update_gui_message, Ctx) ->
-            case step(fun() -> service_onezone:update_gui_message(Ctx) end) of
-                {error, _} = Error -> throw(Error);
-                ok -> ok
-            end
-    end).
-
-
-%% @private
-%% Runs a step as the executor would: an error that the step throws, or that
-%% it fails to match as a success, is the failure of its action.
-step(Step) ->
-    try
-        Step()
-    catch
-        throw:{error, _} = Error -> Error;
-        error:{badmatch, {error, _} = Error} -> Error
-    end.
 
 
 %% @private

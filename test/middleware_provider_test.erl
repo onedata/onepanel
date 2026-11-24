@@ -1033,7 +1033,11 @@ reset() ->
     middleware_test_utils:process_runs(Handlers),
 
     middleware_test_executor:fails_unannounced(),
-    run_steps_in_place_of_the_executor(),
+    % reading and changing the details, unregistering, switching the transfers mock
+    middleware_test_executor:runs_steps_in_place([
+        {?SERVICE_OP, get_details}, {?SERVICE_OP, modify_details}, {?SERVICE_OP, unregister},
+        {?SERVICE_OPW, set_transfers_mock}
+    ]),
 
     services_are(?SERVICES),
     middleware_test_utils:markers_set([?PROGRESS_CLUSTER, ?PROGRESS_READY]),
@@ -1059,31 +1063,6 @@ reset() ->
     worker_gives_details(?DETAILS_OF_THE_WORKER),
     meck:expect(oz_endpoint, request, fun(_Auth, _Urn, _Method) ->
         error(request_not_announced)
-    end).
-
-
-%% @private
-%% Makes the actions of one step run their step function at once: reading
-%% and changing the details, unregistering, and switching the transfers
-%% mock. The executor delivers the failure of a step in its own way, so of a
-%% request that a step refuses the tests check only that it fails and what
-%% was asked. Any other action goes to the executor.
-run_steps_in_place_of_the_executor() ->
-    meck:expect(middleware_handler_utils, service_call, fun(?SERVICE_OP, get_details) ->
-        {ok, service_oneprovider:get_details()}
-    end),
-    meck:expect(middleware_handler_utils, service_exec, fun
-        (?SERVICE_OP, modify_details, Ctx) ->
-            service_oneprovider:modify_details(Ctx),
-            ok;
-        (?SERVICE_OP, unregister, _Ctx) ->
-            service_oneprovider:unregister(),
-            ok;
-        (?SERVICE_OPW, set_transfers_mock, Ctx) ->
-            service_op_worker:set_transfers_mock(Ctx),
-            ok;
-        (Service, Action, Ctx) ->
-            meck:passthrough([Service, Action, Ctx])
     end).
 
 
