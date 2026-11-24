@@ -51,7 +51,9 @@ all() -> [
 -define(ATTEMPTS, 60).
 
 %% Files in a storage's directory that keep its first scan running while a
-%% case sends its requests.
+%% case sends its requests: on the 1op deployment, a scan had 4925 of them
+%% after 90 s and was still running. A scan that ends before a case's request
+%% turns the case red with no defect.
 -define(FILES_OF_A_LONG_SCAN, 5000).
 -define(METRICS, [<<"createdFiles">>, <<"deletedFiles">>, <<"modifiedFiles">>, <<"queueLength">>]).
 

@@ -375,6 +375,7 @@ posix_storage_with_optional_parameters_is_added(_Config) ->
     storage_test_utils:check_added(?PROVIDER_SELECTOR, ?POSIX#{
         <<"timeout">> => 20000,
         <<"qosParameters">> => #{<<"key">> => <<"value">>},
+        %% TODO VFS-7621 add the flat path type
         <<"storagePathType">> => <<"canonical">>
     }),
     storage_test_utils:check_added(?PROVIDER_SELECTOR, ?POSIX#{<<"timeout">> => 10000}).

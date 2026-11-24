@@ -266,6 +266,8 @@ passphrase_is_not_changed_without_the_current_one(Config) ->
         ?ERR_MISSING_REQUIRED_VALUE(<<"currentPassphrase">>),
         set_passphrase(Config, root, #{<<"newPassphrase">> => ?NEW_PASSPHRASE})
     ),
+    % pins PNL-3 (VFS-13075): a wrong current passphrase should be a bad value,
+    % not a failed authentication; the fix turns this assertion red
     panel_test_rest:assert_refused(
         ?ERR_UNAUTHORIZED(?ERR_BAD_BASIC_CREDENTIALS),
         set_passphrase(Config, root, #{

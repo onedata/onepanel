@@ -35,8 +35,8 @@
 
 %% The endpoints about the cluster of the panel itself.
 -define(OF_THIS_CLUSTER, [{'GET', ?CLUSTER_PATH}, {'GET', ?SUMMARY_PATH}, {'POST', ?TOKEN_PATH}]).
-%% The endpoints that ask Onezone each time; the details of the panel's own
-%% cluster are remembered.
+%% The endpoints that fail when Onezone can't be asked; GET /cluster falls back
+%% on its remembered details.
 -define(ASKING_ONEZONE, [
     {'GET', ?SUMMARY_PATH}, {'POST', ?TOKEN_PATH}, {'GET', ?ANOTHER_CLUSTER_PATH}
 ]).

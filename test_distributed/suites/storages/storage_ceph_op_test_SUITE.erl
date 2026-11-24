@@ -83,6 +83,8 @@ groups() -> [
     #{<<"username">> => <<"dummy">>},
     #{<<"key">> => <<"dummy">>}
 ]).
+%% TODO VFS-13152 a change of clusterName passes with dummy data but takes ~14
+%% minutes, and a change of monitorHostname always times out
 -define(CHANGES, [
     #{<<"name">> => str_utils:rand_hex(10)},
     #{<<"timeout">> => 20000},
