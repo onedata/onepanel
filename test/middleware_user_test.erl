@@ -318,6 +318,7 @@ reset() ->
     middleware_test_utils:reset(Handlers),
     meck:reset(?MOCKED_WITH_PASSTHROUGH ++ ?MOCKED_WHOLE),
     middleware_test_utils:process_runs(Handlers),
+    middleware_test_executor:fails_unannounced(),
     % the four actions of Onezone's users, of one step each
     middleware_test_executor:runs_steps_in_place([
         {?SERVICE_OZ, list_users}, {?SERVICE_OZ, add_user}, {?SERVICE_OZ, get_user},

@@ -278,6 +278,7 @@ reset() ->
     middleware_test_utils:reset(Handlers),
     meck:reset([middleware_handler_utils, service_oneprovider, op_worker_storage, op_worker_rpc]),
     middleware_test_utils:process_runs(Handlers),
+    middleware_test_executor:fails_unannounced(),
     middleware_test_executor:runs_steps_in_place([?SERVICE_OPW]),
     meck:expect(service_oneprovider, is_registered, fun() -> true end),
     storage_found(#{type => ?STORAGE_TYPE}),

@@ -7,7 +7,9 @@
 %%%-------------------------------------------------------------------
 %%% @doc
 %%% Unit tests of who may call each REST endpoint: a table with a row for
-%%% every endpoint, and each row asked of every kind of client.
+%%% every endpoint, and each row asked of every kind of client, but the rows
+%%% of the endpoints that answer by the state of the cluster, which the unit
+%%% tests of their areas test.
 %%% @end
 %%%-------------------------------------------------------------------
 -module(middleware_authorization_test).
