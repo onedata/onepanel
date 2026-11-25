@@ -39,6 +39,7 @@
     invalid_token_is_refused/1,
     request_without_credentials_is_taken_for_a_guest/1,
     peer_authenticates_with_an_invite_token/1,
+    request_through_the_proxy_goes_to_the_worker/1,
     request_through_the_proxy_of_the_worker_reaches_the_panel/1,
     change_through_the_proxy_of_the_worker_reaches_the_panel/1,
     query_through_the_proxy_of_the_worker_reaches_the_panel/1
@@ -56,6 +57,7 @@ all() -> [
     invalid_token_is_refused,
     request_without_credentials_is_taken_for_a_guest,
     peer_authenticates_with_an_invite_token,
+    request_through_the_proxy_goes_to_the_worker,
     request_through_the_proxy_of_the_worker_reaches_the_panel,
     change_through_the_proxy_of_the_worker_reaches_the_panel,
     query_through_the_proxy_of_the_worker_reaches_the_panel
@@ -239,6 +241,28 @@ peer_authenticates_with_an_invite_token(_Config) ->
     end).
 
 
+%% A request sent with proxy => true goes to the worker's port: the worker's
+%% own configuration comes back, which the panel's listener doesn't give.
+%% Without this case, the cases through the proxy below would pass as well if
+%% their requests went straight to the panel.
+request_through_the_proxy_goes_to_the_worker(_Config) ->
+    foreach_panel(fun(Panel) ->
+        {Path, Key} = configuration_of_the_worker(Panel),
+        ?assertMatch(
+            {Panel, {?HTTP_200_OK, #{Key := _}}},
+            {Panel, panel_test_rest:code_and_body(
+                panel_test_rest:get(Panel, Path, #{proxy => true, rest_prefix => false})
+            )}
+        ),
+        ?assertNotMatch(
+            {Panel, {_, #{Key := _}}},
+            {Panel, panel_test_rest:code_and_body(
+                panel_test_rest:get(Panel, Path, #{rest_prefix => false})
+            )}
+        )
+    end).
+
+
 %% The worker passes the panel's answer back whole: its code and its body.
 request_through_the_proxy_of_the_worker_reaches_the_panel(_Config) ->
     foreach_panel(fun(Panel) ->
@@ -269,7 +293,8 @@ change_through_the_proxy_of_the_worker_reaches_the_panel(_Config) ->
             panel_test_rest:patch(Panel, ?PROGRESS_PATH, #{
                 auth => root, json => #{<<"dnsCheck">> => Checked}
             })
-        end
+        end,
+        ?assertEqual({Panel, Progress}, {Panel, progress(Panel)})
     end).
 
 
@@ -317,6 +342,15 @@ end_per_suite(_Config) ->
 %% @private
 foreach_panel(Fun) ->
     lists:foreach(Fun, ?PANELS).
+
+
+%% @private
+%% The path of the worker's configuration in the panel's cluster, and a key
+%% that only the worker's configuration has.
+configuration_of_the_worker(zone) ->
+    {<<"/api/v3/onezone/configuration">>, <<"compatibleOneproviderVersions">>};
+configuration_of_the_worker(?PROVIDER_SELECTOR) ->
+    {<<"/api/v3/oneprovider/configuration">>, <<"compatibleOnezoneVersions">>}.
 
 
 %% @private

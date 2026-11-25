@@ -249,8 +249,9 @@ another_provider_is_described_to_a_member_of_both_clusters(_Config) ->
     ).
 
 
-%% Pins PRV-7 (VFS-13075): root should be described the provider; the fix
-%% turns this case red.
+%% Pins PRV-7 (VFS-13075): root gets 404; whether it should be served or
+%% refused with a code that says so is open, and either fix turns this case
+%% red.
 provider_is_not_described_to_root(_Config) ->
     ProviderId = oct_background:get_provider_id(?PROVIDER_SELECTOR),
 
