@@ -138,7 +138,6 @@ setup() ->
 %% @private
 reset() ->
     middleware_test_utils:reset(?HANDLERS),
-    meck:reset([api_auth, op_worker_storage]),
     meck:expect(?SUPPORT_HANDLER, preauthorize, fun(State) -> meck:passthrough([State]) end),
     middleware_test_utils:mock_process(?SUPPORT_HANDLER, ok).
 

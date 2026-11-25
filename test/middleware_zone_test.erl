@@ -919,6 +919,4 @@ handlers() ->
 %% The endpoints that read and change the worker of a Onezone, from their
 %% routes: its policies and a GUI message.
 worker_endpoints() ->
-    [{Method, Path} || {_ClusterType, Method, Path} <- middleware_test_utils:endpoints_of(
-        middleware_test_utils:routes_of(?WORKER_ROUTES), #{<<"id">> => ?MESSAGE_ID}
-    )].
+    middleware_test_utils:endpoints(?WORKER_ROUTES, #{<<"id">> => ?MESSAGE_ID}).

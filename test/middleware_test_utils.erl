@@ -21,7 +21,7 @@
 
 %% Routes
 -export([routes/0, handler_of/1, routed_handlers/0]).
--export([routes_of/1, handlers_of/1, endpoints_of/2, with_bindings/2]).
+-export([routes_of/1, handlers_of/1, endpoints_of/2, endpoints/2, with_bindings/2]).
 %% Fixture
 -export([setup/1, teardown/1, reset/1, accept_every_handler/0]).
 %% Cluster type
@@ -125,6 +125,18 @@ handlers_of(Routes) ->
 endpoints_of(Routes, Bindings) ->
     [{ClusterType, Method, with_bindings(Path, Bindings)}
         || {{ClusterType, Method, Path}, _RestReq} <- Routes].
+
+
+%%--------------------------------------------------------------------
+%% @doc
+%% Returns the endpoints of an area's routes as an area's module tests them:
+%% the method and the path, with a value in place of each binding, in the
+%% cluster type of the test.
+%% @end
+%%--------------------------------------------------------------------
+-spec endpoints(selector(), #{Name :: binary() => Value :: binary()}) -> [endpoint()].
+endpoints(Selector, Bindings) ->
+    [{Method, Path} || {_ClusterType, Method, Path} <- endpoints_of(routes_of(Selector), Bindings)].
 
 
 %%--------------------------------------------------------------------

@@ -301,7 +301,6 @@ handlers() ->
 %% Every endpoint of auto-cleaning, with the space and the report in place of
 %% the bindings of its path.
 endpoints() ->
-    [{Method, Path} || {_ClusterType, Method, Path} <- middleware_test_utils:endpoints_of(
-        middleware_test_utils:routes_of(?ROUTES),
-        #{<<"id">> => ?SPACE_ID, <<"report_id">> => ?REPORT_ID}
-    )].
+    middleware_test_utils:endpoints(
+        ?ROUTES, #{<<"id">> => ?SPACE_ID, <<"report_id">> => ?REPORT_ID}
+    ).

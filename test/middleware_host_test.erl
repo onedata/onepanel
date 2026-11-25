@@ -114,8 +114,10 @@ failed_addition_is_reported_with_its_host() ->
 
 %% A step's result in {ok, _} reaches the handler as it is, not wrapped
 %% again (middleware_handler_utils:service_call/5). The modules whose steps
-%% run in place answer through a copy of that code, so this test is where
-%% the helper's own branch is read.
+%% run in place answer through the executor's double, which reads the
+%% records with service_utils as the helper does and copies only the
+%% helper's last clause, this one; so this test is where that clause of the
+%% helper itself is read.
 addition_answered_in_ok_is_returned_as_it_is() ->
     Added = #{hostname => <<"host3">>},
     middleware_test_executor:returns(middleware_test_executor:step_done(

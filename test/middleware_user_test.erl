@@ -385,6 +385,4 @@ handlers() ->
 %% @private
 %% The endpoints of Onezone's users, from their routes.
 onezone_users_endpoints() ->
-    [{Method, Path} || {_ClusterType, Method, Path} <- middleware_test_utils:endpoints_of(
-        middleware_test_utils:routes_of(?ONEZONE_USERS_ROUTES), #{<<"id">> => ?USER_ID}
-    )].
+    middleware_test_utils:endpoints(?ONEZONE_USERS_ROUTES, #{<<"id">> => ?USER_ID}).

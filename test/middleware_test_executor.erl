@@ -305,9 +305,10 @@ selected_step(Step, _Service, _Action) ->
 
 
 %% @private
-%% The step of an action, as the executor names it unless the action's
-%% steps say otherwise: the function named as the action in the module of
-%% the service.
+%% The step whose result middleware_handler_utils:service_call/3 selects from
+%% an action's records, and which step_done/3 and step_failed/3 name: the
+%% function named as the action in the module of the service. The action's
+%% own step may be another (service_utils:get_steps/3).
 -spec action_step(service:name(), service:action()) -> step().
 action_step(Service, Action) ->
     {service:get_module(Service), Action}.

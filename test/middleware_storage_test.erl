@@ -401,6 +401,4 @@ handlers() ->
 %% Every endpoint of storages, with the storage in place of the binding of
 %% its path.
 endpoints() ->
-    [{Method, Path} || {_ClusterType, Method, Path} <- middleware_test_utils:endpoints_of(
-        middleware_test_utils:routes_of(?ROUTES), #{<<"id">> => ?STORAGE_ID}
-    )].
+    middleware_test_utils:endpoints(?ROUTES, #{<<"id">> => ?STORAGE_ID}).

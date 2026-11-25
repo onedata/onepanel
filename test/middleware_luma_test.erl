@@ -417,10 +417,9 @@ handlers() ->
 %% @private
 %% Every endpoint of LUMA, with a value in place of each binding of its path.
 endpoints() ->
-    [{Method, Path} || {_ClusterType, Method, Path} <- middleware_test_utils:endpoints_of(
-        middleware_test_utils:routes_of(?LUMA_ROUTES),
-        #{<<"id">> => ?STORAGE_ID, <<"uid">> => <<"1000">>}
-    )].
+    middleware_test_utils:endpoints(
+        ?LUMA_ROUTES, #{<<"id">> => ?STORAGE_ID, <<"uid">> => <<"1000">>}
+    ).
 
 
 %% @private
