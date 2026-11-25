@@ -56,9 +56,11 @@
 -define(MESSAGE_PATH, <<"/zone/gui_messages/privacy_policy">>).
 -define(ZONE_INFO_PATH, <<"/provider/onezone_info">>).
 
-%% The endpoints that read and change the worker of a Onezone.
+%% The endpoints that read and change the worker of a Onezone, and their
+%% routes, as middleware_test_utils:routes_of/1 selects them.
 -define(POLICIES_ENDPOINTS, [{'GET', ?POLICIES_PATH}, {'PATCH', ?POLICIES_PATH}]).
 -define(MESSAGE_ENDPOINTS, [{'GET', ?MESSAGE_PATH}, {'PATCH', ?MESSAGE_PATH}]).
+-define(WORKER_ROUTES, {route_modules, [service_configuration_rest_routes]}).
 
 %% Each policy of the API with the variable of the worker that holds it and a
 %% value as the API and as the worker have it.
@@ -706,7 +708,7 @@ cluster_must_be_deployed() ->
 services_of_the_onezone_must_be_healthy(Requirement) ->
     middleware_test_utils:every_endpoint_needs_healthy(
         Requirement,
-        ?POLICIES_ENDPOINTS ++ ?MESSAGE_ENDPOINTS,
+        worker_endpoints(),
         #{cluster_type => onezone, client => fun middleware_test_utils:member/0}
     ).
 
@@ -911,3 +913,12 @@ zone_info() ->
 %% @private
 handlers() ->
     middleware_test_utils:handlers_of(middleware_test_utils:routes_of({gri_type, onp_zone})).
+
+
+%% @private
+%% The endpoints that read and change the worker of a Onezone, from their
+%% routes: its policies and a GUI message.
+worker_endpoints() ->
+    [{Method, Path} || {_ClusterType, Method, Path} <- middleware_test_utils:endpoints_of(
+        middleware_test_utils:routes_of(?WORKER_ROUTES), #{<<"id">> => ?MESSAGE_ID}
+    )].

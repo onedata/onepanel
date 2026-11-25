@@ -962,8 +962,9 @@ remote_provider_needs_the_services_of_a_onezone_healthy() ->
     ).
 
 
-%% Pins PRV-7 (VFS-13075): root should be described the provider; the fix
-%% turns this test red.
+%% Pins PRV-7 (VFS-13075): root gets 404; whether it should be served or
+%% refused with a code that says so is open, and either fix turns this test
+%% red.
 remote_provider_is_not_described_to_root() ->
     ?assertEqual(?ERROR_NOT_FOUND, get_remote_provider(?ROOT_CLIENT)),
     ?assertEqual(

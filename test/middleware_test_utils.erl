@@ -395,8 +395,9 @@ calls_of(Module, Function) ->
 
 %%--------------------------------------------------------------------
 %% @doc
-%% Returns the arguments of the requests made to the mocked Onezone, in
-%% order.
+%% Returns the arguments of the REST requests made to the mocked Onezone
+%% (oz_endpoint), in order. The panel's rpc to the worker of a Onezone
+%% (oz_worker_rpc) isn't among them.
 %% @end
 %%--------------------------------------------------------------------
 -spec requests_to_onezone() -> [Args :: [term()]].

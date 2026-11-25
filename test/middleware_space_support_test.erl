@@ -231,7 +231,12 @@ manual_import_of_a_space_is_left_as_it_is() ->
     })),
     ?assertEqual(
         [], middleware_test_utils:calls_of(op_worker_rpc, storage_import_configure_auto_import)
-    ).
+    ),
+    % nor the size and the parameters of the support, which the change leaves out
+    ?assertEqual({[], []}, {
+        middleware_test_utils:calls_of(op_worker_rpc, update_space_support_size),
+        middleware_test_utils:calls_of(op_worker_rpc, update_space_support_parameters)
+    }).
 
 
 support_of_a_space_is_revoked() ->

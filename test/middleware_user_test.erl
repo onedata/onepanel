@@ -45,10 +45,9 @@
 
 %% The endpoints of the client itself, routed in both cluster types.
 -define(OF_THE_CLIENT, [{'GET', ?CURRENT_USER_PATH}, {'GET', ?CLUSTERS_PATH}]).
-%% The endpoints of Onezone's users, routed in a Onezone alone.
--define(OF_ONEZONE_USERS, [
-    {'GET', ?USERS_PATH}, {'POST', ?USERS_PATH}, {'GET', ?USER_PATH}, {'PATCH', ?USER_PATH}
-]).
+%% The routes of Onezone's users, routed in a Onezone alone, as
+%% middleware_test_utils:routes_of/1 selects them.
+-define(ONEZONE_USERS_ROUTES, {route_modules, [user_management_rest_routes]}).
 
 
 %%%===================================================================
@@ -280,7 +279,7 @@ password_that_the_worker_refuses_fails_the_request() ->
 every_endpoint_of_a_onezone_needs_its_services_healthy(Requirement) ->
     middleware_test_utils:every_endpoint_needs_healthy(
         Requirement,
-        ?OF_THE_CLIENT ++ ?OF_ONEZONE_USERS,
+        ?OF_THE_CLIENT ++ onezone_users_endpoints(),
         #{cluster_type => onezone, client => fun middleware_test_utils:member/0}
     ).
 
@@ -381,3 +380,11 @@ set_password() ->
 %% @private
 handlers() ->
     middleware_test_utils:handlers_of(middleware_test_utils:routes_of({gri_type, onp_user})).
+
+
+%% @private
+%% The endpoints of Onezone's users, from their routes.
+onezone_users_endpoints() ->
+    [{Method, Path} || {_ClusterType, Method, Path} <- middleware_test_utils:endpoints_of(
+        middleware_test_utils:routes_of(?ONEZONE_USERS_ROUTES), #{<<"id">> => ?USER_ID}
+    )].

@@ -182,9 +182,10 @@ added_s3_storage_needs_a_block_size_that_is_not_negative() ->
     ).
 
 
-%% Each value differs from its default, so a value dropped or taken from
-%% another field shows.
+%% Each value but storagePathType's, posix's only one, differs from its
+%% default, so a value dropped or taken from another field shows.
 details_of_a_storage_are_read_through_the_worker() ->
+    storage_described(?DESCRIPTION#storage_description{imported = true}),
     ?assertEqual(
         #{
             <<"id">> => ?STORAGE_ID,
@@ -192,7 +193,7 @@ details_of_a_storage_are_read_through_the_worker() ->
             <<"type">> => ?STORAGE_TYPE,
             <<"timeout">> => 5000,
             <<"readonly">> => true,
-            <<"importedStorage">> => false,
+            <<"importedStorage">> => true,
             <<"lumaFeed">> => <<"local">>,
             <<"qosParameters">> => #{<<"country">> => <<"PL">>},
             <<"rootUid">> => 1000,
