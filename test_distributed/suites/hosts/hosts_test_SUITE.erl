@@ -9,7 +9,8 @@
 %%% Tests of what the panel of a Oneprovider and of a Onezone tells about the
 %%% hosts of its cluster and their IPs, and of the requests about a host that
 %%% it refuses on a deployed cluster. A host is added to a cluster in the
-%%% cl_resize suites.
+%%% cl_resize suites; a free node joins a cluster, and a host without
+%%% services is removed from it, in pre_deployment_op_test_SUITE.
 %%% @end
 %%%-------------------------------------------------------------------
 -module(hosts_test_SUITE).

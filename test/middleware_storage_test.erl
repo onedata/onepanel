@@ -182,10 +182,16 @@ added_s3_storage_needs_a_block_size_that_is_not_negative() ->
     ).
 
 
-%% Each value but storagePathType's, posix's only one, differs from its
-%% default, so a value dropped or taken from another field shows.
+%% Across the two descriptions each value differs from its default (but
+%% storagePathType's, posix's only one), and readonly differs from
+%% importedStorage in each, so a value dropped or taken from another field
+%% shows.
 details_of_a_storage_are_read_through_the_worker() ->
-    storage_described(?DESCRIPTION#storage_description{imported = true}),
+    Details = fun() ->
+        middleware_test_utils:json_body(
+            middleware_test_utils:get(?STORAGE_PATH, ?MEMBER_CLIENT([]))
+        )
+    end,
     ?assertEqual(
         #{
             <<"id">> => ?STORAGE_ID,
@@ -193,7 +199,7 @@ details_of_a_storage_are_read_through_the_worker() ->
             <<"type">> => ?STORAGE_TYPE,
             <<"timeout">> => 5000,
             <<"readonly">> => true,
-            <<"importedStorage">> => true,
+            <<"importedStorage">> => false,
             <<"lumaFeed">> => <<"local">>,
             <<"qosParameters">> => #{<<"country">> => <<"PL">>},
             <<"rootUid">> => 1000,
@@ -201,9 +207,12 @@ details_of_a_storage_are_read_through_the_worker() ->
             <<"mountPoint">> => <<"/mnt/one">>,
             <<"storagePathType">> => <<"canonical">>
         },
-        middleware_test_utils:json_body(
-            middleware_test_utils:get(?STORAGE_PATH, ?MEMBER_CLIENT([]))
-        )
+        Details()
+    ),
+    storage_described(?DESCRIPTION#storage_description{readonly = false, imported = true}),
+    ?assertEqual(
+        #{<<"readonly">> => false, <<"importedStorage">> => true},
+        maps:with([<<"readonly">>, <<"importedStorage">>], Details())
     ).
 
 

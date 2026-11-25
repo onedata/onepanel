@@ -68,8 +68,8 @@ configuration_is_read_through_the_worker() ->
 %% Op-worker fails to read the configuration only on an error of its
 %% datastore, which the panel doesn't handle: the step crashes.
 %% Pins the answer to a crashed step (to be registered): an internal server
-%% error with no reference, which no log line names either; the fix turns
-%% this test red.
+%% error with no reference, and no log line carries a reference either; the
+%% fix turns this test red.
 configuration_the_worker_cannot_read_fails_the_request() ->
     meck:expect(op_worker_rpc, file_popularity_api_get_configuration, fun
         (?WORKER_NODE, ?SPACE_ID) -> {error, timeout}

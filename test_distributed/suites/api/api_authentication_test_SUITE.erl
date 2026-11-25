@@ -9,8 +9,11 @@
 %%% Tests of what the REST API needs a deployment for: who a request is taken
 %%% for by its credentials, on the panel's own listener, and what the proxy of
 %%% the worker passes on to the panel with root's passphrase: the method, the
-%%% query string, the body and the answer. Each case runs against the Onezone
-%%% and the Oneprovider panel.
+%%% query string, the body and the answer. One case, without credentials,
+%%% shows that a request sent through the proxy goes to the worker's port.
+%%% Each case runs against the Onezone and the Oneprovider panel, but for
+%%% the query with a token that can't be read, which is sent to the
+%%% Oneprovider's panel alone.
 %%% @end
 %%%-------------------------------------------------------------------
 -module(api_authentication_test_SUITE).
