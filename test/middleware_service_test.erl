@@ -324,14 +324,10 @@ setup() ->
 %% Before each test the cluster is a registered Oneprovider's, every service
 %% has two hosts, and an action that the test doesn't announce fails.
 reset() ->
-    Handlers = handlers(),
-    middleware_test_utils:reset(Handlers),
-    meck:reset(service_oneprovider),
-    middleware_test_utils:process_runs(Handlers),
+    middleware_test_utils:reset(handlers()),
     meck:expect(service_oneprovider, is_registered, fun() -> true end),
     meck:expect(service, get_hosts, fun(_Service) -> ?HOSTS end),
-    meck:expect(service, has_host, fun(_Service, Host) -> lists:member(Host, ?HOSTS) end),
-    middleware_test_executor:fails_unannounced().
+    meck:expect(service, has_host, fun(_Service, Host) -> lists:member(Host, ?HOSTS) end).
 
 
 %% @private

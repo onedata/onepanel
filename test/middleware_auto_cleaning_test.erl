@@ -19,7 +19,7 @@
 %% The routes of auto-cleaning, as middleware_test_utils:routes_of/1 selects them.
 -define(ROUTES, {route_modules, [auto_cleaning_rest_routes]}).
 
--define(MOCKED_WITH_PASSTHROUGH, [middleware_handler_utils, nodes]).
+-define(MOCKED_WITH_PASSTHROUGH, [nodes]).
 
 -define(WORKER_NODE, 'op_worker@host1').
 
@@ -244,12 +244,8 @@ setup() ->
 %% takes each change, and begins a cleaning when asked; an action other than
 %% the seven of auto-cleaning fails.
 reset() ->
-    Handlers = handlers(),
-    middleware_test_utils:reset(Handlers),
-    meck:reset([op_worker_rpc | ?MOCKED_WITH_PASSTHROUGH]),
-    middleware_test_utils:process_runs(Handlers),
+    middleware_test_utils:reset(handlers()),
 
-    middleware_test_executor:fails_unannounced(),
     middleware_test_executor:runs_steps_in_place([{?SERVICE_OP, Action} || Action <- [
         get_auto_cleaning_configuration, configure_auto_cleaning, get_auto_cleaning_status,
         start_auto_cleaning, cancel_auto_cleaning, get_auto_cleaning_reports,

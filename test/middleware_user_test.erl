@@ -21,7 +21,7 @@
 -include("names.hrl").
 -include_lib("ctool/include/http/headers.hrl").
 
--define(MOCKED_WITH_PASSTHROUGH, [middleware_handler_utils, nodes, service_oneprovider]).
+-define(MOCKED_WITH_PASSTHROUGH, [nodes, service_oneprovider]).
 -define(MOCKED_WHOLE, [oz_endpoint, oz_worker_rpc]).
 
 -define(ZONE_DOMAIN, "zone.example.com").
@@ -314,11 +314,7 @@ setup() ->
 %% area: it lists the clusters of the client and its users, creates the user
 %% it is asked for under one id, describes that user and takes its password.
 reset() ->
-    Handlers = handlers(),
-    middleware_test_utils:reset(Handlers),
-    meck:reset(?MOCKED_WITH_PASSTHROUGH ++ ?MOCKED_WHOLE),
-    middleware_test_utils:process_runs(Handlers),
-    middleware_test_executor:fails_unannounced(),
+    middleware_test_utils:reset(handlers()),
     % the four actions of Onezone's users, of one step each
     middleware_test_executor:runs_steps_in_place([
         {?SERVICE_OZ, list_users}, {?SERVICE_OZ, add_user}, {?SERVICE_OZ, get_user},

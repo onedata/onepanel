@@ -264,7 +264,7 @@ every_endpoint_needs_a_registered_provider() ->
 setup() ->
     middleware_test_utils:setup(handlers()),
     meck:new(
-        [middleware_handler_utils, service_oneprovider, op_worker_storage],
+        [service_oneprovider, op_worker_storage],
         [passthrough, no_link]
     ),
     meck:new(op_worker_rpc, [no_link]).
@@ -274,11 +274,7 @@ setup() ->
 %% Before each test the provider is registered, the storage is a posix one
 %% with a local feed, and op-worker has been asked nothing.
 reset() ->
-    Handlers = handlers(),
-    middleware_test_utils:reset(Handlers),
-    meck:reset([middleware_handler_utils, service_oneprovider, op_worker_storage, op_worker_rpc]),
-    middleware_test_utils:process_runs(Handlers),
-    middleware_test_executor:fails_unannounced(),
+    middleware_test_utils:reset(handlers()),
     middleware_test_executor:runs_steps_in_place([?SERVICE_OPW]),
     meck:expect(service_oneprovider, is_registered, fun() -> true end),
     storage_found(#{type => ?STORAGE_TYPE}),

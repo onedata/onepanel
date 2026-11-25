@@ -26,7 +26,7 @@
 -define(ROUTES, {route_modules, [storages_rest_routes]}).
 
 -define(MOCKED_WITH_PASSTHROUGH, [
-    middleware_handler_utils, nodes, op_worker_storage, service_oneprovider
+    nodes, op_worker_storage, service_oneprovider
 ]).
 
 -define(WORKER_NODE, 'op_worker@host1').
@@ -319,12 +319,8 @@ setup() ->
 %% list, the read and the removal fails, and so does an addition until the
 %% test says what the executor answers.
 reset() ->
-    Handlers = handlers(),
-    middleware_test_utils:reset(Handlers),
-    meck:reset([op_worker_rpc | ?MOCKED_WITH_PASSTHROUGH]),
-    middleware_test_utils:process_runs(Handlers),
+    middleware_test_utils:reset(handlers()),
 
-    middleware_test_executor:fails_unannounced(),
     middleware_test_executor:runs_steps_in_place([
         {?SERVICE_OPW, get_storages}, {?SERVICE_OPW, remove_storage}
     ]),

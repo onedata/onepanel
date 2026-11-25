@@ -378,10 +378,7 @@ setup() ->
 %% every request of the area, and the panel remembers no details of its
 %% cluster.
 reset() ->
-    Handlers = handlers(),
-    middleware_test_utils:reset(Handlers),
-    meck:reset(?MOCKED_WITH_PASSTHROUGH ++ ?MOCKED_WHOLE),
-    middleware_test_utils:process_runs(Handlers),
+    middleware_test_utils:reset(handlers()),
 
     meck:expect(service_oneprovider, is_registered, fun() -> true end),
     meck:expect(service_oneprovider, get_id, fun() -> ?PROVIDER_ID end),

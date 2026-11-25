@@ -28,7 +28,7 @@
 -include_lib("ctool/include/onedata.hrl").
 
 -define(MOCKED_WITH_PASSTHROUGH, [
-    cert_utils, hosts, http_client, middleware_handler_utils, nodes, onepanel_db,
+    cert_utils, hosts, http_client, nodes, onepanel_db,
     onepanel_deployment, onepanel_env, service_oneprovider, service_op_worker, service_oz_worker
 ]).
 -define(MOCKED_WHOLE, [compatibility, oz_worker_rpc]).
@@ -757,11 +757,7 @@ teardown(State) ->
 %% to who asks, with a compatibility registry as new as the panel's, which
 %% lists the Onezone's version as compatible with the provider's.
 reset() ->
-    Handlers = handlers(),
-    middleware_test_utils:reset(Handlers),
-    meck:reset(?MOCKED_WITH_PASSTHROUGH ++ ?MOCKED_WHOLE),
-    middleware_test_utils:process_runs(Handlers),
-    middleware_test_executor:fails_unannounced(),
+    middleware_test_utils:reset(handlers()),
     % reading and changing the policies and a GUI message
     middleware_test_executor:runs_steps_in_place([
         {?SERVICE_OZW, get_policies}, {?SERVICE_OZW, set_policies},

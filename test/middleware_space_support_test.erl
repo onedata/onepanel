@@ -20,7 +20,7 @@
 %% The routes of space support, as middleware_test_utils:routes_of/1 selects them.
 -define(ROUTES, {route_modules, [space_support_rest_routes]}).
 
--define(MOCKED_WITH_PASSTHROUGH, [middleware_handler_utils, nodes, op_worker_storage]).
+-define(MOCKED_WITH_PASSTHROUGH, [nodes, op_worker_storage]).
 
 -define(WORKER_NODE, 'op_worker@host1').
 
@@ -281,12 +281,8 @@ setup() ->
 %% isn't an imported one, and takes every change of the space; an action
 %% other than the five of space support fails.
 reset() ->
-    Handlers = handlers(),
-    middleware_test_utils:reset(Handlers),
-    meck:reset([op_worker_rpc | ?MOCKED_WITH_PASSTHROUGH]),
-    middleware_test_utils:process_runs(Handlers),
+    middleware_test_utils:reset(handlers()),
 
-    middleware_test_executor:fails_unannounced(),
     middleware_test_executor:runs_steps_in_place([
         {?SERVICE_OP, get_spaces}, {?SERVICE_OP, get_space_details},
         {?SERVICE_OP, support_space}, {?SERVICE_OP, modify_space},

@@ -20,7 +20,7 @@
 %% The routes of file popularity, as middleware_test_utils:routes_of/1 selects them.
 -define(ROUTES, {route_modules, [file_popularity_rest_routes]}).
 
--define(MOCKED_WITH_PASSTHROUGH, [middleware_handler_utils, nodes]).
+-define(MOCKED_WITH_PASSTHROUGH, [nodes]).
 
 -define(WORKER_NODE, 'op_worker@host1').
 
@@ -131,12 +131,8 @@ setup() ->
 %% of file popularity; an action other than that read fails, and so does a
 %% change until the test lets the executor start it.
 reset() ->
-    Handlers = handlers(),
-    middleware_test_utils:reset(Handlers),
-    meck:reset([op_worker_rpc | ?MOCKED_WITH_PASSTHROUGH]),
-    middleware_test_utils:process_runs(Handlers),
+    middleware_test_utils:reset(handlers()),
 
-    middleware_test_executor:fails_unannounced(),
     middleware_test_executor:runs_steps_in_place([
         {?SERVICE_OP, get_file_popularity_configuration}
     ]),

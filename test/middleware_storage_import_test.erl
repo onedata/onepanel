@@ -19,7 +19,7 @@
 %% The routes of storage import, as middleware_test_utils:routes_of/1 selects them.
 -define(ROUTES, {route_modules, [storage_import_rest_routes]}).
 
--define(MOCKED_WITH_PASSTHROUGH, [middleware_handler_utils, nodes]).
+-define(MOCKED_WITH_PASSTHROUGH, [nodes]).
 
 -define(WORKER_NODE, 'op_worker@host1').
 
@@ -182,12 +182,8 @@ setup() ->
 %% runs each scan asked for; an action other than the five of storage import
 %% fails.
 reset() ->
-    Handlers = handlers(),
-    middleware_test_utils:reset(Handlers),
-    meck:reset([op_worker_rpc | ?MOCKED_WITH_PASSTHROUGH]),
-    middleware_test_utils:process_runs(Handlers),
+    middleware_test_utils:reset(handlers()),
 
-    middleware_test_executor:fails_unannounced(),
     middleware_test_executor:runs_steps_in_place([{?SERVICE_OP, Action} || Action <- [
         get_auto_storage_import_info, get_auto_storage_import_stats,
         force_start_auto_storage_import_scan, force_stop_auto_storage_import_scan,

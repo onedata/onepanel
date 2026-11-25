@@ -25,7 +25,7 @@
 -define(DEPLOY_HANDLER, provider_cluster_create_middleware_handler).
 
 -define(MOCKED_WITH_PASSTHROUGH, [
-    dns_check, hosts, middleware_handler_utils, onepanel_db, onepanel_deployment, onepanel_env,
+    dns_check, hosts, onepanel_db, onepanel_deployment, onepanel_env,
     service_cluster_worker, service_ones3, utils
 ]).
 -define(MOCKED_WHOLE, [op_worker_rpc, oz_endpoint, oz_worker_rpc]).
@@ -1029,15 +1029,11 @@ setup() ->
 %% Onezone answers no request, the worker takes no change, and an action that
 %% the test doesn't announce fails.
 reset() ->
-    Handlers = handlers(),
-    middleware_test_utils:reset(Handlers),
-    meck:reset(?MOCKED_WITH_PASSTHROUGH ++ ?MOCKED_WHOLE),
+    middleware_test_utils:reset(handlers()),
     lists:foreach(fun({Module, Function, Arity}) ->
         meck:expect(Module, Function, Arity, meck:raise(error, call_not_announced))
     end, ?CALLS_TO_ANNOUNCE),
-    middleware_test_utils:process_runs(Handlers),
 
-    middleware_test_executor:fails_unannounced(),
     % reading and changing the details, unregistering, switching the transfers mock
     middleware_test_executor:runs_steps_in_place([
         {?SERVICE_OP, get_details}, {?SERVICE_OP, modify_details}, {?SERVICE_OP, unregister},

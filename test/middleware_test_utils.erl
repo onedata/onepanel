@@ -23,7 +23,7 @@
 -export([routes/0, handler_of/1, routed_handlers/0]).
 -export([routes_of/1, handlers_of/1, endpoints_of/2, with_bindings/2]).
 %% Fixture
--export([setup/1, teardown/1, reset/1, process_runs/1, accept_every_handler/0]).
+-export([setup/1, teardown/1, reset/1, accept_every_handler/0]).
 %% Cluster type
 -export([in_cluster/1, in_each_cluster/1]).
 %% Requests
@@ -146,14 +146,16 @@ with_bindings(Path, Bindings) ->
 
 %%--------------------------------------------------------------------
 %% @doc
-%% Mocks what the tests of a module reach below the middleware. To be called
+%% Mocks what the tests of a module reach below the middleware: the
+%% handlers, the service executor and the helper through which a handler
+%% calls it (middleware_test_executor sets what they answer). To be called
 %% once for the module: creating the mocks is what takes time.
 %% @end
 %%--------------------------------------------------------------------
 -spec setup([middleware_handler_behaviour:t()]) -> ok.
 setup(Handlers) ->
     onepanel_env:set(rest_api_prefix, ?REST_API_PREFIX),
-    meck:new([service | Handlers], [passthrough, no_link]),
+    meck:new([service, middleware_handler_utils | Handlers], [passthrough, no_link]),
     ok.
 
 
@@ -166,33 +168,23 @@ teardown(_) ->
 %%--------------------------------------------------------------------
 %% @doc
 %% Brings back the state each test starts from: a Oneprovider cluster with
-%% healthy services. The process/1 of each handler raises until the test
-%% sets its result (mock_process/2) or lets it run (process_runs/1).
+%% healthy services, the history of every mock forgotten, the handlers'
+%% own process/1 running unless the test sets its result (mock_process/2),
+%% and an executor that fails each action until the test says what it
+%% answers (middleware_test_executor).
 %% @end
 %%--------------------------------------------------------------------
 -spec reset([middleware_handler_behaviour:t()]) -> ok.
 reset(Handlers) ->
     onepanel_env:set(cluster_type, oneprovider),
-    meck:reset([service | Handlers]),
+    meck:reset(meck:mocked()),
     meck:expect(service, is_healthy, fun(_Service) -> true end),
     meck:expect(service, all_healthy_ignoring_ones3, fun() -> true end),
-    lists:foreach(fun(Handler) ->
-        meck:expect(Handler, process, fun(_State) -> error(process_not_mocked) end)
-    end, Handlers),
-    ok.
-
-
-%%--------------------------------------------------------------------
-%% @doc
-%% Lets the handlers' own process/1 run in place of the mock that reset/1
-%% sets.
-%% @end
-%%--------------------------------------------------------------------
--spec process_runs([middleware_handler_behaviour:t()]) -> ok.
-process_runs(Handlers) ->
+    middleware_test_executor:fails_unannounced(),
     lists:foreach(fun(Handler) ->
         meck:expect(Handler, process, fun(State) -> meck:passthrough([State]) end)
-    end, Handlers).
+    end, Handlers),
+    ok.
 
 
 %%--------------------------------------------------------------------

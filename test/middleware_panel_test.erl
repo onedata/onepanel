@@ -755,12 +755,8 @@ teardown(Fixture) ->
 %% no OneS3; no task exists, and an action that the test doesn't announce
 %% fails.
 reset() ->
-    Handlers = handlers(),
-    middleware_test_utils:reset(Handlers),
-    meck:reset(?MOCKED_MODULES),
-    middleware_test_utils:process_runs(Handlers),
+    middleware_test_utils:reset(handlers()),
 
-    middleware_test_executor:fails_unannounced(),
     meck:expect(service, exists, fun(?SERVICE_LE) -> true end),
     meck:expect(service, exists_task, fun(_TaskId) -> false end),
     meck:expect(service, get_results, fun(_TaskId) -> error(task_not_announced) end),

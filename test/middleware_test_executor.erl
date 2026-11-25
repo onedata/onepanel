@@ -171,7 +171,8 @@ fails_unannounced() ->
 %%--------------------------------------------------------------------
 %% @doc
 %% Makes each action given run its step at once when a handler asks for it
-%% through middleware_handler_utils, which must be mocked with passthrough.
+%% through middleware_handler_utils, which middleware_test_utils:setup/1
+%% mocks.
 %% The step is the one given, else the one that service_call/5 selects, else
 %% the function named as the action in the module of the service; it takes
 %% the context if its function takes an argument. It runs as the executor

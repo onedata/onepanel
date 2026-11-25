@@ -267,16 +267,12 @@ setup() ->
 %% services on them, a token invites to the cluster of "host5", and an action
 %% that the test doesn't announce fails.
 reset() ->
-    Handlers = handlers(),
-    middleware_test_utils:reset(Handlers),
-    meck:reset([service_onepanel, invite_tokens, hosts]),
-    middleware_test_utils:process_runs(Handlers),
+    middleware_test_utils:reset(handlers()),
     meck:expect(hosts, self, fun() -> "host1" end),
     meck:expect(service_onepanel, get_hosts, fun() -> ?HOSTS end),
     meck:expect(service_onepanel, is_host_used, fun(_Host) -> false end),
     meck:expect(service_onepanel, available_for_clustering, fun() -> false end),
-    meck:expect(invite_tokens, get_cluster_host, fun(_Token) -> "host5" end),
-    middleware_test_executor:fails_unannounced().
+    meck:expect(invite_tokens, get_cluster_host, fun(_Token) -> "host5" end).
 
 
 %% @private
