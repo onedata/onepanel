@@ -44,6 +44,7 @@ hosts_test_() ->
         ++ details_of_the_node_are_returned_to_anyone()
         ++ host_is_added()
         ++ [fun failed_addition_is_reported_with_its_host/0]
+        ++ [fun addition_answered_in_ok_is_returned_as_it_is/0]
         ++ host_is_removed()
         ++ unknown_host_is_not_removed()
         ++ host_with_services_is_not_removed()
@@ -108,6 +109,20 @@ failed_addition_is_reported_with_its_host() ->
     )),
     ?assertEqual(
         ?ERR_ON_NODES(?ERROR_TIMEOUT, [<<"host1">>]), add_host(<<"host3.example.com">>)
+    ).
+
+
+%% A step's result in {ok, _} reaches the handler as it is, not wrapped
+%% again (middleware_handler_utils:service_call/5). The modules whose steps
+%% run in place answer through a copy of that code, so this test is where
+%% the helper's own branch is read.
+addition_answered_in_ok_is_returned_as_it_is() ->
+    Added = #{hostname => <<"host3">>},
+    middleware_test_executor:returns(middleware_test_executor:step_done(
+        ?SERVICE_PANEL, extend_cluster, [{"host1", {ok, Added}}]
+    )),
+    ?assertEqual(
+        {ok, #rest_resp{code = ?HTTP_200_OK, body = Added}}, add_host(<<"host3.example.com">>)
     ).
 
 
