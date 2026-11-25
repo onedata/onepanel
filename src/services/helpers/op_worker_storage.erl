@@ -38,7 +38,10 @@
 }.
 
 %% Storage information retrieved from op_worker: its description under the
-%% names and in the types of the REST API's model.
+%% names of the REST API's model, in the types that op-worker gives. A QoS
+%% parameter that op-worker reads as a number stays a number, and an
+%% external LUMA feed without an API key has it null, though the model
+%% declares strings for both.
 -type storage_details() :: #{
     lumaFeed := binary(),
     qosParameters := onedata_storage:qos_parameters(),
