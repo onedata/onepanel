@@ -817,7 +817,7 @@ services_are(Services) ->
             #{} -> ?ONP_ERR_DOC_NOT_FOUND
         end
     end),
-    % the hosts of a service as service:get/1 describes them, not the steps' "host1"
+    % the hosts of a service as service:get/1 describes them, not the kit's "host1"
     meck:expect(service, get_hosts, fun(Name) -> meck:passthrough([Name]) end),
     meck:expect(service, exists, fun(Name) -> maps:is_key(Name, Services) end).
 

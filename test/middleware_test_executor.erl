@@ -176,14 +176,11 @@ fails_unannounced() ->
 %% It runs as the executor runs it on a node, and the handler gets what
 %% middleware_handler_utils makes of the executor's records: the step's
 %% result, or the step's error on "host1". Any other action goes to the
-%% executor, mocked or not. The service's hosts are "host1", and a step's
-%% record finds the default delay of its retries.
+%% executor, mocked or not.
 %% @end
 %%--------------------------------------------------------------------
 -spec runs_steps_in_place([in_place()]) -> ok.
 runs_steps_in_place(InPlace) ->
-    onepanel_env:set(service_step_retry_delay, 0),
-    meck:expect(service, get_hosts, fun(_Service) -> ["host1"] end),
     meck:expect(middleware_handler_utils, service_call, fun(Service, Action) ->
         call_in_place(InPlace, [Service, Action], #{}, action)
     end),

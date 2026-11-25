@@ -168,18 +168,22 @@ teardown(_) ->
 %%--------------------------------------------------------------------
 %% @doc
 %% Brings back the state each test starts from: a Oneprovider cluster with
-%% healthy services, the history of every mock forgotten, the handlers'
-%% own process/1 running unless the test sets its result (mock_process/2),
-%% and an executor that fails each action until the test says what it
-%% answers (middleware_test_executor).
+%% healthy services on "host1", unless the test's module describes their
+%% hosts after this call; the history of every mock forgotten; the
+%% handlers' own process/1 running unless the test sets its result
+%% (mock_process/2); and an executor that fails each action until the test
+%% says what it answers (middleware_test_executor).
 %% @end
 %%--------------------------------------------------------------------
 -spec reset([middleware_handler_behaviour:t()]) -> ok.
 reset(Handlers) ->
     onepanel_env:set(cluster_type, oneprovider),
+    % a step's record reads it for a default of its own
+    onepanel_env:set(service_step_retry_delay, 0),
     meck:reset(meck:mocked()),
     meck:expect(service, is_healthy, fun(_Service) -> true end),
     meck:expect(service, all_healthy_ignoring_ones3, fun() -> true end),
+    meck:expect(service, get_hosts, fun(_Service) -> ["host1"] end),
     middleware_test_executor:fails_unannounced(),
     lists:foreach(fun(Handler) ->
         meck:expect(Handler, process, fun(State) -> meck:passthrough([State]) end)
