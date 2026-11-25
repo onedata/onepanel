@@ -33,10 +33,15 @@
 -export([mock_process/2, input_given_to_process/1]).
 %% Mocked modules
 -export([calls/1, calls_of/2, requests_to_onezone/0, services_are_down/0, markers_set/1]).
+-export([unannounced/1]).
 %% Tests shared by the areas
 -export([every_endpoint_needs_healthy/3]).
 %% Titles and logs
 -export([title/1, title/2, without_logging/1]).
+
+%% Where unannounced/1 leaves the reason of a call that the test didn't
+%% announce, in the process that made the request.
+-define(UNANNOUNCED_CALL, middleware_test_unannounced_call).
 
 -type result() :: ok | {ok, #rest_resp{}} | errors:error().
 -type route() :: {onedata:cluster_type(), rest_handler:method(), Path :: binary()}.
@@ -178,6 +183,7 @@ teardown(_) ->
 -spec reset([middleware_handler_behaviour:t()]) -> ok.
 reset(Handlers) ->
     onepanel_env:set(cluster_type, oneprovider),
+    erase(?UNANNOUNCED_CALL),
     % a step's record reads it for a default of its own
     onepanel_env:set(service_step_retry_delay, 0),
     meck:reset(meck:mocked()),
@@ -271,26 +277,31 @@ delete(Path, Client) ->
 %% @doc
 %% Makes a request to a path of the REST API (given without the API prefix)
 %% in the current cluster type. Input is the decoded body together with the
-%% query string parameters.
+%% query string parameters. A call that the test didn't announce, made while
+%% the request is served (unannounced/1), fails the test whatever the request
+%% answers.
 %% @end
 %%--------------------------------------------------------------------
 -spec request(rest_handler:method(), binary(), middleware:client(), json_utils:json_map()) ->
     result().
 request(Method, Path, Client, Input) ->
     {RestReq, Bindings} = find_route(Method, Path),
-    rest_handler:handle_request(RestReq, Bindings, Client, Input).
+    answered(rest_handler:handle_request(RestReq, Bindings, Client, Input)).
 
 
 %%--------------------------------------------------------------------
 %% @doc
 %% Makes a request with an input that the route's spec accepts, for a test of
-%% something other than the input.
+%% something other than the input. As request/4, a call that the test didn't
+%% announce fails the test.
 %% @end
 %%--------------------------------------------------------------------
 -spec request(rest_handler:method(), binary(), middleware:client()) -> result().
 request(Method, Path, Client) ->
     {RestReq = #rest_req{data_spec = BodySpec}, Bindings} = find_route(Method, Path),
-    rest_handler:handle_request(RestReq, Bindings, Client, middleware_test_bodies:valid(BodySpec)).
+    answered(rest_handler:handle_request(
+        RestReq, Bindings, Client, middleware_test_bodies:valid(BodySpec)
+    )).
 
 
 %%--------------------------------------------------------------------
@@ -426,6 +437,21 @@ markers_set(Markers) ->
     meck:expect(onepanel_deployment, is_set, fun(Marker) -> lists:member(Marker, Markers) end).
 
 
+%%--------------------------------------------------------------------
+%% @doc
+%% Raises in place of a call that the test didn't announce, from a mock's
+%% expectation. The middleware catches what a handler raises and answers an
+%% internal server error, which a test that expects only a failure would take
+%% for its refusal; so the reason is left for request/3,4 too, which fails
+%% the test with it.
+%% @end
+%%--------------------------------------------------------------------
+-spec unannounced(term()) -> no_return().
+unannounced(Reason) ->
+    put(?UNANNOUNCED_CALL, Reason),
+    error(Reason).
+
+
 %%%===================================================================
 %%% Tests shared by the areas
 %%%===================================================================
@@ -510,6 +536,17 @@ without_logging(Request) ->
 %%%===================================================================
 %%% Internal functions
 %%%===================================================================
+
+
+%% @private
+%% The answer to a request, or a failure of the test when a call that it
+%% didn't announce was made while the request was served.
+-spec answered(result()) -> result() | no_return().
+answered(Answer) ->
+    case erase(?UNANNOUNCED_CALL) of
+        undefined -> Answer;
+        Reason -> error({unannounced_call, Reason, {answer, Answer}})
+    end.
 
 
 %% @private

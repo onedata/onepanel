@@ -1032,7 +1032,7 @@ setup() ->
 reset() ->
     middleware_test_utils:reset(handlers()),
     lists:foreach(fun({Module, Function, Arity}) ->
-        meck:expect(Module, Function, Arity, meck:raise(error, call_not_announced))
+        meck:expect(Module, Function, unannounced_call(Module, Function, Arity))
     end, ?CALLS_TO_ANNOUNCE),
 
     % reading and changing the details, unregistering, switching the transfers mock
@@ -1063,9 +1063,20 @@ reset() ->
     meck:expect(op_worker_rpc, is_registered, fun(?WORKER_NODE) -> true end),
     meck:expect(op_worker_rpc, is_connected_to_oz, fun(?WORKER_NODE) -> true end),
     worker_gives_details(?DETAILS_OF_THE_WORKER),
-    meck:expect(oz_endpoint, request, fun(_Auth, _Urn, _Method) ->
-        error(request_not_announced)
+    meck:expect(oz_endpoint, request, fun(_Auth, Urn, Method) ->
+        middleware_test_utils:unannounced({request_not_announced, Method, Urn})
     end).
+
+
+%% @private
+%% A call of one of ?CALLS_TO_ANNOUNCE that the test didn't announce.
+-spec unannounced_call(module(), atom(), 0..2) -> function().
+unannounced_call(Module, Function, 0) ->
+    fun() -> middleware_test_utils:unannounced({call_not_announced, Module, Function}) end;
+unannounced_call(Module, Function, 1) ->
+    fun(_) -> middleware_test_utils:unannounced({call_not_announced, Module, Function}) end;
+unannounced_call(Module, Function, 2) ->
+    fun(_, _) -> middleware_test_utils:unannounced({call_not_announced, Module, Function}) end.
 
 
 %% @private

@@ -157,8 +157,12 @@ starts_task() ->
 %%--------------------------------------------------------------------
 -spec fails_unannounced() -> ok.
 fails_unannounced() ->
-    meck:expect(service, apply_sync, fun(_, _, _) -> error(action_not_announced) end),
-    meck:expect(service, apply_async, fun(_, _, _) -> error(action_not_announced) end).
+    meck:expect(service, apply_sync, fun(Service, Action, _Ctx) ->
+        middleware_test_utils:unannounced({action_not_announced, Service, Action})
+    end),
+    meck:expect(service, apply_async, fun(Service, Action, _Ctx) ->
+        middleware_test_utils:unannounced({action_not_announced, Service, Action})
+    end).
 
 
 %%%===================================================================
@@ -172,7 +176,8 @@ fails_unannounced() ->
 %% through middleware_handler_utils, which middleware_test_utils:setup/1
 %% mocks.
 %% The step is the action's one step as service_utils:get_steps/3 gives it,
-%% with its own arguments; an action of more than one step fails the test.
+%% with its own arguments; an action of no step or of several fails the test
+%% (middleware_test_utils:unannounced/1).
 %% It runs as the executor runs it on a node, and the handler gets what
 %% middleware_handler_utils makes of the executor's records: the step's
 %% result, or the step's error on "host1". Any other action goes to the
@@ -325,7 +330,7 @@ run_in_place(Service, Action, Ctx) ->
             end;
         Steps ->
             StepNames = [{M, F} || #step{module = M, function = F} <- Steps],
-            error({not_one_step, Service, Action, StepNames})
+            middleware_test_utils:unannounced({not_one_step, Service, Action, StepNames})
     end.
 
 

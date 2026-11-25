@@ -759,7 +759,9 @@ reset() ->
 
     meck:expect(service, exists, fun(?SERVICE_LE) -> true end),
     meck:expect(service, exists_task, fun(_TaskId) -> false end),
-    meck:expect(service, get_results, fun(_TaskId) -> error(task_not_announced) end),
+    meck:expect(service, get_results, fun(TaskId) ->
+        middleware_test_utils:unannounced({task_not_announced, TaskId})
+    end),
 
     meck:expect(hosts, self, fun() -> "host1" end),
     meck:expect(nodes, all, fun(?SERVICE_PANEL) -> ?PANEL_NODES end),
