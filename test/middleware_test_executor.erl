@@ -321,7 +321,7 @@ action_step(Service, Action) ->
 -spec run_in_place(service:name(), service:action(), service:step_ctx()) ->
     service_executor:results().
 run_in_place(Service, Action, Ctx) ->
-    case service_utils:get_steps(Service, Action, Ctx) of
+    case steps_of(Service, Action, Ctx) of
         [#step{module = Module, function = Function, args = Args}] ->
             Step = {Module, Function},
             {_Node, Result} = onepanel_rpc:apply(Module, Function, Args),
@@ -332,6 +332,27 @@ run_in_place(Service, Action, Ctx) ->
         Steps ->
             StepNames = [{M, F} || #step{module = M, function = F} <- Steps],
             middleware_test_utils:unannounced({not_one_step, Service, Action, StepNames})
+    end.
+
+
+%% @private
+%% The action's steps as the service defines them. An action that the
+%% service doesn't define would crash in its get_steps/2, which the
+%% middleware turns into an internal server error; it fails the test
+%% instead (middleware_test_utils:unannounced/1). A crash deeper in the
+%% definition of the steps is raised again as it was.
+-spec steps_of(service:name(), service:action(), service:step_ctx()) -> [#step{}].
+steps_of(Service, Action, Ctx) ->
+    Module = service:get_module(Service),
+    try
+        service_utils:get_steps(Service, Action, Ctx)
+    catch error:function_clause:Stacktrace ->
+        case Stacktrace of
+            [{Module, get_steps, [Action | _], _} | _] ->
+                middleware_test_utils:unannounced({no_steps_defined, Service, Action});
+            _ ->
+                erlang:raise(error, function_clause, Stacktrace)
+        end
     end.
 
 
