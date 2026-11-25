@@ -32,11 +32,9 @@
 %% A step as the executor names it: the module and the function it runs.
 -type step() :: {module(), Function :: atom()}.
 -type results_on_hosts() :: [{service:host(), Result :: term()}].
-%% What runs its step in place of the executor: each action of a service,
-%% one action, or one action whose step isn't the function named as the
-%% action in the module of the service.
--type in_place() :: service:name() | {service:name(), service:action()}
-    | {service:name(), service:action(), step()}.
+%% What runs its step in place of the executor: each action of a service, or
+%% one action.
+-type in_place() :: service:name() | {service:name(), service:action()}.
 
 
 %%%===================================================================
@@ -173,16 +171,19 @@ fails_unannounced() ->
 %% Makes each action given run its step at once when a handler asks for it
 %% through middleware_handler_utils, which middleware_test_utils:setup/1
 %% mocks.
-%% The step is the one given, else the one that service_call/5 selects, else
-%% the function named as the action in the module of the service; it takes
-%% the context if its function takes an argument. It runs as the executor
-%% runs it on a node, and the handler gets what middleware_handler_utils
-%% makes of the executor's records: the step's result, or the step's error
-%% on "host1". Any other action goes to the executor, mocked or not.
+%% The step is the action's one step as service_utils:get_steps/3 gives it,
+%% with its own arguments; an action of more than one step fails the test.
+%% It runs as the executor runs it on a node, and the handler gets what
+%% middleware_handler_utils makes of the executor's records: the step's
+%% result, or the step's error on "host1". Any other action goes to the
+%% executor, mocked or not. The service's hosts are "host1", and a step's
+%% record finds the default delay of its retries.
 %% @end
 %%--------------------------------------------------------------------
 -spec runs_steps_in_place([in_place()]) -> ok.
 runs_steps_in_place(InPlace) ->
+    onepanel_env:set(service_step_retry_delay, 0),
+    meck:expect(service, get_hosts, fun(_Service) -> ["host1"] end),
     meck:expect(middleware_handler_utils, service_call, fun(Service, Action) ->
         call_in_place(InPlace, [Service, Action], #{}, action)
     end),
@@ -244,12 +245,12 @@ arguments_of_the_first_call(Function) ->
 -spec call_in_place([in_place()], Args :: [term()], service:step_ctx(), step() | action) ->
     {ok, term()} | errors:error().
 call_in_place(InPlace, [Service, Action | _] = Args, Ctx, Selected) ->
-    case step_in_place(InPlace, Service, Action, Selected) of
-        not_in_place ->
+    case is_in_place(InPlace, Service, Action) of
+        false ->
             meck:passthrough(Args);
-        Step ->
-            {Module, Function} = step_of(Selected, Service, Action),
-            Results = run_in_place(Service, Action, step_of(Step, Service, Action), Ctx),
+        true ->
+            {Module, Function} = selected_step(Selected, Service, Action),
+            Results = run_in_place(Service, Action, Ctx),
             case service_utils:results_contain_error(Results) of
                 {true, Error} ->
                     Error;
@@ -271,43 +272,33 @@ call_in_place(InPlace, [Service, Action | _] = Args, Ctx, Selected) ->
 -spec exec_in_place([in_place()], service:name(), service:action(), service:step_ctx()) ->
     ok | no_return().
 exec_in_place(InPlace, Service, Action, Ctx) ->
-    case step_in_place(InPlace, Service, Action, action) of
-        not_in_place ->
+    case is_in_place(InPlace, Service, Action) of
+        false ->
             meck:passthrough([Service, Action, Ctx]);
-        Step ->
-            Results = run_in_place(Service, Action, step_of(Step, Service, Action), Ctx),
+        true ->
+            Results = run_in_place(Service, Action, Ctx),
             service_utils:throw_on_error(Results),
             ok
     end.
 
 
 %% @private
-%% The step that runs in place of the executor for the action: the one
-%% given, else Default; or not_in_place. It asks no mocked module, as
-%% meck:passthrough/1 must follow the handler's call (see step_of/3).
--spec step_in_place([in_place()], service:name(), service:action(), Default) ->
-    step() | Default | not_in_place when Default :: step() | action.
-step_in_place([{Service, Action, Step} | _], Service, Action, _Default) ->
-    Step;
-step_in_place([{Service, Action} | _], Service, Action, Default) ->
-    Default;
-step_in_place([Service | _], Service, _Action, Default) ->
-    Default;
-step_in_place([_ | InPlace], Service, Action, Default) ->
-    step_in_place(InPlace, Service, Action, Default);
-step_in_place([], _Service, _Action, _Default) ->
-    not_in_place.
+%% Whether the action runs its step in place of the executor. It asks no
+%% mocked module: meck forgets the call it handles when a call of another
+%% mocked module returns, and meck:passthrough/1 after it would find no call
+%% to pass on.
+-spec is_in_place([in_place()], service:name(), service:action()) -> boolean().
+is_in_place(InPlace, Service, Action) ->
+    lists:any(fun(Entry) -> Entry == Service orelse Entry == {Service, Action} end, InPlace).
 
 
 %% @private
-%% A step, where 'action' stands for the step of the action. It asks
-%% service, which some tests mock: meck forgets the call it handles when a
-%% call of another mocked module returns, and meck:passthrough/1 after it
-%% finds no call to pass on.
--spec step_of(step() | action, service:name(), service:action()) -> step().
-step_of(action, Service, Action) ->
+%% The step whose result the handler gets: the one it names, or, where
+%% 'action' stands for it, the one that service_call/3 selects.
+-spec selected_step(step() | action, service:name(), service:action()) -> step().
+selected_step(action, Service, Action) ->
     action_step(Service, Action);
-step_of(Step, _Service, _Action) ->
+selected_step(Step, _Service, _Action) ->
     Step.
 
 
@@ -321,32 +312,23 @@ action_step(Service, Action) ->
 
 
 %% @private
-%% Runs the step as the executor runs it on a node, where an error that it
-%% returns or throws fails it, and so does a crash, and returns the records
-%% of the action with the step on "host1".
--spec run_in_place(service:name(), service:action(), step(), service:step_ctx()) ->
+%% Runs the action's one step as the executor runs it on a node, where an
+%% error that it returns or throws fails it, and so does a crash, and returns
+%% the records of the action with the step on "host1".
+-spec run_in_place(service:name(), service:action(), service:step_ctx()) ->
     service_executor:results().
-run_in_place(Service, Action, {Module, Function} = Step, Ctx) ->
-    {_Node, Result} = onepanel_rpc:apply(Module, Function, step_args(Step, Ctx)),
-    case Result of
-        {error, _} -> step_failed(Service, Action, Step, [{"host1", Result}]);
-        _ -> step_done(Service, Action, Step, [{"host1", Result}])
-    end.
-
-
-%% @private
-%% The context, or nothing for a step function without arguments (a step
-%% whose #step.args is []).
--spec step_args(step(), service:step_ctx()) -> [service:step_ctx()].
-step_args({Module, Function} = Step, Ctx) ->
-    {module, Module} = code:ensure_loaded(Module),
-    case {
-        erlang:function_exported(Module, Function, 1),
-        erlang:function_exported(Module, Function, 0)
-    } of
-        {true, _} -> [Ctx];
-        {false, true} -> [];
-        {false, false} -> error({step_not_exported, Step})
+run_in_place(Service, Action, Ctx) ->
+    case service_utils:get_steps(Service, Action, Ctx) of
+        [#step{module = Module, function = Function, args = Args}] ->
+            Step = {Module, Function},
+            {_Node, Result} = onepanel_rpc:apply(Module, Function, Args),
+            case Result of
+                {error, _} -> step_failed(Service, Action, Step, [{"host1", Result}]);
+                _ -> step_done(Service, Action, Step, [{"host1", Result}])
+            end;
+        Steps ->
+            StepNames = [{M, F} || #step{module = M, function = F} <- Steps],
+            error({not_one_step, Service, Action, StepNames})
     end.
 
 

@@ -767,8 +767,6 @@ reset() ->
     onepanel_env:set(onezone_configuration_urn, "/api/v3/onezone/configuration"),
     onepanel_env:set(onezone_compatibility_registry_urn, "/compatibility.json"),
     onepanel_env:set(cacerts_dir, ?CACERTS_DIR),
-    % a step's record reads it for a default of its own
-    onepanel_env:set(service_step_retry_delay, 0),
 
     services_are(?SERVICES),
     middleware_test_utils:markers_set([?PROGRESS_CLUSTER, ?PROGRESS_READY]),
@@ -817,6 +815,8 @@ services_are(Services) ->
             #{} -> ?ONP_ERR_DOC_NOT_FOUND
         end
     end),
+    % the hosts of a service as service:get/1 describes them, not the steps' "host1"
+    meck:expect(service, get_hosts, fun(Name) -> meck:passthrough([Name]) end),
     meck:expect(service, exists, fun(Name) -> maps:is_key(Name, Services) end).
 
 

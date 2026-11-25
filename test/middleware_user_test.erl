@@ -318,7 +318,7 @@ reset() ->
     % the four actions of Onezone's users, of one step each
     middleware_test_executor:runs_steps_in_place([
         {?SERVICE_OZ, list_users}, {?SERVICE_OZ, add_user}, {?SERVICE_OZ, get_user},
-        {?SERVICE_OZ, set_user_password, {onezone_users, set_user_password}}
+        {?SERVICE_OZ, set_user_password}
     ]),
 
     meck:expect(service_oneprovider, get_oz_domain, fun() -> ?ZONE_DOMAIN end),
