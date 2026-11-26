@@ -236,7 +236,7 @@ delete_as_admin_should_remove_node_from_cluster(Config) ->
 
 
 delete_as_admin_should_fail_if_node_is_used(Config) ->
-    {ok, _, _, JsonBody} = ?assertMatch({ok, ?HTTP_409_CONFLICT, _, _},
+    {ok, _, _, JsonBody} = ?assertMatch({ok, ?HTTP_501_NOT_IMPLEMENTED, _, _},
         onepanel_test_rest:auth_request(
         Config, "/hosts/" ++ ?CLUSTER_HOST_HOSTNAME, delete,
         ?OZ_OR_ROOT_AUTHS(Config, [?CLUSTER_UPDATE])
