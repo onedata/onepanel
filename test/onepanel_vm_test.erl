@@ -1,6 +1,6 @@
 %%%--------------------------------------------------------------------
 %%% @author Krzysztof Trzepla
-%%% @copyright (C) 2016 ACK CYFRONET AGH
+%%% @copyright (C) 2016 Onedata (onedata.org)
 %%% This software is released under the MIT license
 %%% cited in 'LICENSE.txt'.
 %%% @end
@@ -31,7 +31,9 @@ onepanel_vm_test_() ->
             fun read_should_pass_errors/1,
             fun write_should_append_value/1,
             fun write_should_replace_value/1,
-            fun write_should_pass_errors/1
+            fun write_should_pass_errors/1,
+            fun write_should_pass_errors_of_writing/1,
+            fun errors_should_name_where_they_are_raised/1
         ]
     }.
 
@@ -50,7 +52,7 @@ read_should_report_missing_key(_) ->
 
 
 read_should_pass_errors(_) ->
-    ?_assertThrow(?ERR_FILE_ACCESS("p2", enoent), onepanel_vm:read(<<"k1">>, "p2")).
+    ?_assertThrow(?ERR_FILE_ACCESS(<<"p2">>, enoent), onepanel_vm:read(<<"k1">>, "p2")).
 
 
 write_should_append_value(_) ->
@@ -87,8 +89,19 @@ write_should_replace_value(_) ->
 
 
 write_should_pass_errors(_) ->
-    ?_assertThrow(?ERR_FILE_ACCESS("p2", enoent),
+    ?_assertThrow(?ERR_FILE_ACCESS(<<"p2">>, enoent),
         onepanel_vm:write(<<"k1">>, <<"v1">>, "p2")).
+
+
+write_should_pass_errors_of_writing(_) ->
+    ?_assertThrow(?ERR_FILE_ACCESS(<<"read_only.args">>, ?EACCES),
+        onepanel_vm:write(<<"k1">>, <<"v1">>, "read_only.args")).
+
+
+errors_should_name_where_they_are_raised(_) ->
+    % ?FILE_ACCESS_ERROR builds the error's context in onepanel_vm, not in onepanel_utils
+    ?_assertThrow({error, #od_error{ctx = #od_error_ctx{module = <<"onepanel_vm">>}}},
+        onepanel_vm:read(<<"k1">>, "p2")).
 
 %%%===================================================================
 %%% Test fixtures
@@ -98,7 +111,7 @@ start() ->
     meck:new([file], [unstick, passthrough]),
 
     meck:expect(file, read_file, fun
-        ("p1") ->
+        (Path) when Path == "p1"; Path == "read_only.args" ->
             {ok, <<
                 "-k1 v1\n"
                 "-k2 v2\n"
@@ -112,6 +125,8 @@ start() ->
         ("p1", Content) ->
             self() ! {ok, Content},
             ok;
+        ("read_only.args", _Content) ->
+            {error, ?EACCES};
         (Path, Content) ->
             meck:passthrough([Path, Content])
     end),
