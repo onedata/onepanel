@@ -1,6 +1,6 @@
 %%%--------------------------------------------------------------------
 %%% @author Bartosz Walkowicz
-%%% @copyright (C) 2024 ACK CYFRONET AGH
+%%% @copyright (C) 2024 Onedata (onedata.org)
 %%% This software is released under the MIT license
 %%% cited in 'LICENSE.txt'.
 %%% @end
@@ -12,7 +12,7 @@
 -module(panel_test_rest).
 -author("Bartosz Walkowicz").
 
--include("api_test_runner.hrl").
+-include("panel_test_rest.hrl").
 -include("names.hrl").
 -include_lib("ctool/include/http/headers.hrl").
 -include_lib("ctool/include/test/test_utils.hrl").
@@ -31,7 +31,11 @@
     post/3,
     delete/3,
 
-    request/2
+    request/2,
+
+    assert_refused/2, assert_refused/3,
+    code_and_body/1,
+    auth_label/1
 ]).
 
 -type request_auth() ::
@@ -44,6 +48,8 @@
     method => http_client:method(),
     hostname => binary(),
     path => binary(),
+    % false for a path outside the REST API, such as the GUI's login
+    rest_prefix => boolean(),
 
     proxy => boolean(),
     recv_timeout => integer(),
@@ -142,6 +148,45 @@ request(PanelNodeSelector, RequestArgs) ->
     end.
 
 
+%%--------------------------------------------------------------------
+%% @doc
+%% Asserts that a response is the refusal that the error stands for: its HTTP
+%% code and its JSON form.
+%% @end
+%%--------------------------------------------------------------------
+-spec assert_refused(errors:error(), response()) -> ok.
+assert_refused(ExpError, {ok, Code, _Headers, Body}) ->
+    ?assertEqual({errors:to_http_code(ExpError), ?REST_ERROR(ExpError)}, {Code, Body}),
+    ok.
+
+
+%%--------------------------------------------------------------------
+%% @doc
+%% As assert_refused/2, for a request that a term names (a panel, a node,
+%% the label of the credentials): a failure prints the term beside the code
+%% and the body.
+%% @end
+%%--------------------------------------------------------------------
+-spec assert_refused(What :: term(), errors:error(), response()) -> ok.
+assert_refused(What, ExpError, {ok, Code, _Headers, Body}) ->
+    ?assertEqual(
+        {What, errors:to_http_code(ExpError), ?REST_ERROR(ExpError)}, {What, Code, Body}
+    ),
+    ok.
+
+
+-spec code_and_body(response()) -> {http_client:code(), binary() | json_utils:json_term()}.
+code_and_body({ok, Code, _Headers, Body}) ->
+    {Code, Body}.
+
+
+%% @doc The credentials as a failure's report may name them: no token, no password.
+-spec auth_label(request_auth()) -> root | none | token | {basic, Username :: binary()}.
+auth_label({token, _}) -> token;
+auth_label({basic, Username, _Password}) -> {basic, Username};
+auth_label(Auth) -> Auth.
+
+
 %%%===================================================================
 %%% Internal functions
 %%%===================================================================
@@ -169,7 +214,13 @@ build_url(Node, RequestArgs) ->
         undefined -> get_host_address(Node);
         Hostname -> Hostname
     end,
-    {ok, RestPrefix} = test_utils:get_env(Node, ?APP_NAME, rest_api_prefix),
+    RestPrefix = case maps:get(rest_prefix, RequestArgs, true) of
+        true ->
+            {ok, Prefix} = test_utils:get_env(Node, ?APP_NAME, rest_api_prefix),
+            Prefix;
+        false ->
+            ""
+    end,
     Path = maps:get(path, RequestArgs),
 
     PortBin = case maps:get(proxy, RequestArgs, false) of
@@ -225,7 +276,7 @@ add_auth_header(Headers, {token, AuthToken}) ->
 
 
 %% @private
--spec build_body(request_args()) -> http_client:headers().
+-spec build_body(request_args()) -> http_client:request_body().
 build_body(RequestArgs) ->
     case maps:get(json, RequestArgs, undefined) of
         undefined ->

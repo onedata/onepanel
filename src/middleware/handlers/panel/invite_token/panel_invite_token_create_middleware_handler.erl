@@ -7,7 +7,6 @@
 %%%-------------------------------------------------------------------
 %%% @doc
 %%% Middleware handler for creating a cluster invite token.
-%%% TODO VFS-13073 test endpoint
 %%% @end
 %%%-------------------------------------------------------------------
 -module(panel_invite_token_create_middleware_handler).

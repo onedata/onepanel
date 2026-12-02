@@ -12,7 +12,7 @@
 -module(cluster_management_test_utils).
 -author("Bartosz Walkowicz").
 
--include("api_test_runner.hrl").
+-include("panel_test_rest.hrl").
 -include("names.hrl").
 -include("cluster_deployment_test_utils.hrl").
 -include_lib("ctool/include/http/codes.hrl").
@@ -91,7 +91,7 @@ infer_node_details(Node) ->
     }.
 
 
--spec get_all_hosts(node()) -> [binary()].
+-spec get_all_hosts(oct_background:node_selector()) -> [binary()].
 get_all_hosts(PanelNode) ->
     {ok, _, _, Resp} = ?assertMatch(
         {ok, ?HTTP_200_OK, _, _},
