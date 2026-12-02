@@ -7,7 +7,6 @@
 %%%-------------------------------------------------------------------
 %%% @doc
 %%% Cancels auto-cleaning for a space (op_panel only).
-%%% TODO VFS-13070 test endpoint
 %%% @end
 %%%-------------------------------------------------------------------
 -module(space_cancel_auto_cleaning_create_middleware_handler).
@@ -29,7 +28,7 @@
 -type t() :: ?MODULE.
 -type input() :: undefined.
 -type state() :: #onp_req_state{input :: input()}.
--type output() :: term().
+-type output() :: undefined.
 
 -export_type([t/0, input/0, state/0, output/0]).
 

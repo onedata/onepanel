@@ -1,6 +1,6 @@
 %%%-------------------------------------------------------------------
 %%% @author Bartosz Walkowicz
-%%% @copyright (C) 2024 ACK CYFRONET AGH
+%%% @copyright (C) 2024 Onedata (onedata.org)
 %%% This software is released under the MIT license
 %%% cited in 'LICENSE.txt'.
 %%% @end
@@ -33,7 +33,6 @@
     entity_selector :: oct_background:entity_selector(),
     exp_domain :: binary(),
     exp_dns_names :: [binary()],
-    service :: aai:service_spec(),
     ct_config :: test_config:config()
 }).
 

@@ -1,6 +1,6 @@
 %%%-------------------------------------------------------------------
 %%% @author Bartosz Walkowicz
-%%% @copyright (C) 2023 ACK CYFRONET AGH
+%%% @copyright (C) 2023 Onedata (onedata.org)
 %%% This software is released under the MIT license
 %%% cited in 'LICENSE.txt'.
 %%% @end
@@ -12,7 +12,7 @@
 -module(db_disk_usage_monitor_test_SUITE).
 -author("Bartosz Walkowicz").
 
--include("api_test_runner.hrl").
+-include("panel_test_rest.hrl").
 -include("names.hrl").
 -include_lib("ctool/include/http/codes.hrl").
 -include_lib("ctool/include/test/test_utils.hrl").
@@ -103,37 +103,16 @@ panel_rest_block_test_base(Service) ->
     ?rpc(TargetPanelNode, db_disk_usage_monitor:restart_periodic_check()),
     assert_cluster_wide_circuit_breaker_state(open, Service),
 
-    ?assert(api_test_runner:run_tests([
-        #scenario_spec{
-            name = <<"REST call returns 503 when circuit breaker is enabled">>,
-            type = rest,
-            target_nodes = TargetPanelNodes,
-            client_spec = #client_spec{forbidden = [
-                {Client, ?ERR_SERVICE_UNAVAILABLE} || Client <- [root, member, guest, peer]
-            ]},
-            prepare_args_fun = fun(_) -> #rest_args{
-                method = get,
-                path = <<"test_image">>
-            } end
-        }
-    ])),
+    lists:foreach(fun({Way, Response}) ->
+        panel_test_rest:assert_refused(Way, ?ERR_SERVICE_UNAVAILABLE, Response)
+    end, get_test_image_in_every_way(TargetPanelNodes)),
 
     set_panel_env(TargetPanelNodes, db_disk_usage_circuit_breaker_activation_threshold, 1.0),
     assert_cluster_wide_circuit_breaker_state(closed, Service),
 
-    ?assert(api_test_runner:run_tests([
-        #scenario_spec{
-            name = <<"REST call works when circuit breaker is disabled">>,
-            type = rest,
-            target_nodes = TargetPanelNodes,
-            client_spec = #client_spec{correct = [root, member, guest, peer]},
-            prepare_args_fun = fun(_) -> #rest_args{
-                method = get,
-                path = <<"test_image">>
-            } end,
-            validate_result_fun = api_test_validate:http_200_ok(fun(_) -> ok end)
-        }
-    ])).
+    lists:foreach(fun({Way, Response}) ->
+        ?assertMatch({Way, {ok, ?HTTP_200_OK, _, _}}, {Way, Response})
+    end, get_test_image_in_every_way(TargetPanelNodes)).
 
 
 %% @private
@@ -279,6 +258,28 @@ get_worker_domain(?SERVICE_OPW) -> oct_background:get_provider_domain(krakow).
 %% @private
 get_worker_name(?SERVICE_OZW) -> ?SERVICE_OZ;
 get_worker_name(?SERVICE_OPW) -> ?SERVICE_OP.
+
+
+%%--------------------------------------------------------------------
+%% @private
+%% @doc
+%% Asks each panel node for the test image, an endpoint open to anyone:
+%% without credentials and as root, straight and through the worker's proxy.
+%% The circuit breaker refuses a request before it is authenticated, so the
+%% client makes no difference to it. Each answer comes with the way it was
+%% asked for.
+%% @end
+%%--------------------------------------------------------------------
+-spec get_test_image_in_every_way([node()]) ->
+    [{{node(), none | root, Proxy :: boolean()}, panel_test_rest:response()}].
+get_test_image_in_every_way(PanelNodes) ->
+    [
+        {
+            {PanelNode, Auth, Proxy},
+            panel_test_rest:get(PanelNode, <<"/test_image">>, #{auth => Auth, proxy => Proxy})
+        }
+        || PanelNode <- PanelNodes, Auth <- [none, root], Proxy <- [false, true]
+    ].
 
 
 %% @private

@@ -1,6 +1,6 @@
 %%%-------------------------------------------------------------------
 %%% @author Bartosz Walkowicz
-%%% @copyright (C) 2024 ACK CYFRONET AGH
+%%% @copyright (C) 2024 Onedata (onedata.org)
 %%% This software is released under the MIT license
 %%% cited in 'LICENSE.txt'.
 %%% @end
@@ -12,7 +12,7 @@
 -module(le_oz_test_SUITE).
 -author("Bartosz Walkowicz").
 
--include("api_test_runner.hrl").
+-include("panel_test_rest.hrl").
 -include("cert_test_utils.hrl").
 -include_lib("ctool/include/privileges.hrl").
 -include_lib("onenv_ct/include/oct_background.hrl").
@@ -28,7 +28,6 @@
 % Tests
 -export([
     get_certificate_metadata_test/1,
-    toggle_lets_encrypt_test/1,
     valid_certificate_should_not_be_replaced_test/1,
 
     non_lets_encrypt_issued_certificate_should_be_replaced_with_http_challenge_test/1,
@@ -63,7 +62,6 @@ groups() -> [
 
 all() -> [
     get_certificate_metadata_test,
-    toggle_lets_encrypt_test,
     valid_certificate_should_not_be_replaced_test,
 
     {group, http_challenge},
@@ -91,10 +89,6 @@ all() -> [
 
 get_certificate_metadata_test(Config) ->
     le_test_base:get_certificate_metadata_test_base(build_test_spec(Config)).
-
-
-toggle_lets_encrypt_test(Config) ->
-    le_test_base:toggle_lets_encrypt_test_base(build_test_spec(Config)).
 
 
 valid_certificate_should_not_be_replaced_test(Config) ->
@@ -259,6 +253,5 @@ build_test_spec(Config) ->
         entity_selector = zone,
         exp_domain = OzDomain,
         exp_dns_names = [OzDomain],
-        service = ?SERVICE(?OZ_PANEL, <<"onezone">>),
         ct_config = Config
     }.

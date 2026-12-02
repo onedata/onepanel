@@ -7,7 +7,6 @@
 %%%-------------------------------------------------------------------
 %%% @doc
 %%% Modifies space support configuration (op_panel only).
-%%% TODO VFS-13069 test storageImport parameter
 %%% @end
 %%%-------------------------------------------------------------------
 -module(space_support_update_middleware_handler).
