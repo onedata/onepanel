@@ -31,8 +31,8 @@
 
 {deps, [
     {compatibility_reference, {raw, {git, "ssh://git@git.onedata.org:7999/vfs/compatibility-reference.git", {ref, "db4b0448b550"}}}},
-    {ctool, {git, "ssh://git@git.onedata.org:7999/vfs/ctool.git", {ref, "ad22380cdf7d"}}},
-    {gui, {git, "ssh://git@git.onedata.org:7999/vfs/gui.git", {ref, "e5df82343f81"}}},
+    {ctool, {git, "ssh://git@git.onedata.org:7999/vfs/ctool.git", {ref, "f62929809778"}}},
+    {gui, {git, "ssh://git@git.onedata.org:7999/vfs/gui.git", {ref, "48a8fdc74bb4"}}},
     {onenv_ct, {git, "ssh://git@git.onedata.org:7999/vfs/onenv-ct.git", {ref, "c4c24c424a3f"}}},
     {opw_panel_contracts, {git, "ssh://git@git.onedata.org:7999/vfs/opw-panel-contracts.git", {ref, "bb7b59043d9ea63d"}}}
 ]}.
