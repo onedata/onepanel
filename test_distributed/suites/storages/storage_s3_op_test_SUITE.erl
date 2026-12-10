@@ -31,7 +31,11 @@
 ]).
 
 all() -> [
-    {group, s3}
+    {group, s3},
+    % Alone, after the group. Its check of an unreachable server holds a thread
+    % of op-worker's S3 helpers until the request gives up. A check of another
+    % storage queued on that thread times out meanwhile.
+    s3_storage_pointed_at_what_is_not_there_stays_as_it_was
 ].
 
 groups() -> [
@@ -41,7 +45,6 @@ groups() -> [
         s3_storage_in_a_missing_bucket_is_not_added,
         details_of_an_s3_storage_are_returned,
         s3_storage_is_modified,
-        s3_storage_pointed_at_what_is_not_there_stays_as_it_was,
         s3_storage_is_removed
     ]}
 ].
