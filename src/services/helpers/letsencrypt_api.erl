@@ -1,6 +1,6 @@
 %%%-------------------------------------------------------------------
 %%% @author Wojciech Geisler
-%%% @copyright (C) 2017 ACK CYFRONET AGH
+%%% @copyright (C) 2017 Onedata (onedata.org)
 %%% This software is released under the MIT license
 %%% cited in 'LICENSE.txt'.
 %%% @end
@@ -1128,7 +1128,8 @@ ensure_files_access(Paths) ->
     lists:foreach(fun(Path) ->
         case check_write_access(Path) of
             ok -> ok;
-            {error, Reason} -> throw(?ERR_FILE_ACCESS(?err_ctx(), Path, Reason))
+            {error, Reason} ->
+                throw(?FILE_ACCESS_ERROR(Path, Reason))
         end
     end, Paths).
 

@@ -1,6 +1,6 @@
 %%%--------------------------------------------------------------------
 %%% @author Krzysztof Trzepla
-%%% @copyright (C) 2016 ACK CYFRONET AGH
+%%% @copyright (C) 2016 Onedata (onedata.org)
 %%% This software is released under the MIT license
 %%% cited in 'LICENSE.txt'.
 %%% @end
@@ -36,7 +36,7 @@ read(Key, Path) ->
         {ok, Content} ->
             find(Key, Content);
         {error, Reason} ->
-            throw(?ERR_FILE_ACCESS(?err_ctx(), Path, Reason))
+            throw(?FILE_ACCESS_ERROR(Path, Reason))
     end.
 
 
@@ -54,10 +54,11 @@ write(Key, Value, Path) ->
             {ok, NewContent} = set(Key, Value, Content),
             case file:write_file(Path, NewContent) of
                 ok -> ok;
-                {error, Reason} -> throw(?ERR_FILE_ACCESS(?err_ctx(), Path, Reason))
+                {error, Reason} ->
+                    throw(?FILE_ACCESS_ERROR(Path, Reason))
             end;
         {error, Reason} ->
-            throw(?ERR_FILE_ACCESS(?err_ctx(), Path, Reason))
+            throw(?FILE_ACCESS_ERROR(Path, Reason))
     end.
 
 

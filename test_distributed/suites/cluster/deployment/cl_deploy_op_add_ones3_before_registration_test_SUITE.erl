@@ -106,7 +106,7 @@ deploy_test(Config) ->
     % Assert it is not possible to start ones3 when oneprovider is still not registered
     ExpError = #{<<"error">> => errors:to_json(?ERR_UNREGISTERED_ONEPROVIDER)},
     ?assertMatch(
-        {ok, ?HTTP_503_SERVICE_UNAVAILABLE, _, ExpError},
+        {ok, ?HTTP_409_CONFLICT, _, ExpError},
         cluster_management_test_utils:try_toggle_ones3_cluster_wide(Node1, start)
     ),
 
