@@ -150,7 +150,7 @@ routes() ->
             method = 'GET',
             b_gri = #b_gri{
                 type = onp_service,
-                id = ?BINDING(host),
+                id = undefined,
                 aspect = {all_hosts_status, <<"cluster_manager">>},
                 scope = private
             },

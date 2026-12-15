@@ -1,6 +1,6 @@
 %%%--------------------------------------------------------------------
 %%% @author Krzysztof Trzepla
-%%% @copyright (C) 2016 ACK CYFRONET AGH
+%%% @copyright (C) 2016 Onedata (onedata.org)
 %%% This software is released under the MIT license
 %%% cited in 'LICENSE.txt'.
 %%% @end
@@ -30,6 +30,8 @@
 -export([port/0, start/0, stop/0, reload_web_certs/0, healthcheck/0]).
 -export([get_cert_chain_ders/0, get_prefix/0]).
 -export([gui_package_path/0]).
+% Export for eunit tests
+-export([rest_routes/1, cowboy_routes/1]).
 
 %%%===================================================================
 %%% API functions
@@ -111,22 +113,14 @@ gui_package_path() ->
     ?GUI_PACKAGE_PATH.
 
 
-%%%===================================================================
-%%% Internal functions
-%%%===================================================================
-
-
-%% @private
--spec gui_config() -> gui:gui_config().
-gui_config() ->
-    deploy_standalone_gui_files(),
-    prepare_test_env_certs(),
-
-    KeyFile = onepanel_env:get(web_key_file),
-    CertFile = onepanel_env:get(web_cert_file),
-    ChainFile = onepanel_env:get(web_cert_chain_file),
-    GuiStaticRoot = onepanel_env:get(gui_static_root),
-
+%%--------------------------------------------------------------------
+%% @doc
+%% Returns the REST routes served in a cluster of the given type, one entry
+%% for each path and method.
+%% @end
+%%--------------------------------------------------------------------
+-spec rest_routes(onedata:cluster_type()) -> [{Path :: binary(), #rest_req{}}].
+rest_routes(ClusterType) ->
     CommonRoutes = lists:flatten([
         cluster_rest_routes:routes(),
         security_rest_routes:routes(),
@@ -134,7 +128,7 @@ gui_config() ->
         current_user_rest_routes:routes(),
         internal_rest_routes:routes()
     ]),
-    SpecificRoutes = case onepanel_env:get_cluster_type() of
+    SpecificRoutes = case ClusterType of
         oneprovider ->
             lists:flatten([
                 oneprovider_cluster_rest_routes:routes(),
@@ -155,7 +149,37 @@ gui_config() ->
                 user_management_rest_routes:routes()
             ])
     end,
-    Routes = merge_routes(CommonRoutes ++ SpecificRoutes),
+    CommonRoutes ++ SpecificRoutes.
+
+
+%%--------------------------------------------------------------------
+%% @doc
+%% Returns the REST routes of a cluster of the given type as the cowboy
+%% router takes them: under the REST prefix, the methods of one path merged
+%% into the options of the REST handler.
+%% @end
+%%--------------------------------------------------------------------
+-spec cowboy_routes(onedata:cluster_type()) ->
+    [{Path :: binary(), module(), #{rest_handler:method() => #rest_req{}}}].
+cowboy_routes(ClusterType) ->
+    merge_routes(rest_routes(ClusterType)).
+
+
+%%%===================================================================
+%%% Internal functions
+%%%===================================================================
+
+
+%% @private
+-spec gui_config() -> gui:gui_config().
+gui_config() ->
+    deploy_standalone_gui_files(),
+    prepare_test_env_certs(),
+
+    KeyFile = onepanel_env:get(web_key_file),
+    CertFile = onepanel_env:get(web_cert_file),
+    ChainFile = onepanel_env:get(web_cert_chain_file),
+    GuiStaticRoot = onepanel_env:get(gui_static_root),
 
     DynamicPages = [
         {?CONFIGURATION_PATH, [<<"GET">>], page_panel_configuration},
@@ -173,7 +197,7 @@ gui_config() ->
         number_of_acceptors = ?ACCEPTORS_NUM,
         request_timeout = ?REQUEST_TIMEOUT,
         inactivity_timeout = ?INACTIVITY_TIMEOUT,
-        custom_cowboy_routes = Routes,
+        custom_cowboy_routes = cowboy_routes(onepanel_env:get_cluster_type()),
         dynamic_pages = DynamicPages,
         static_root = GuiStaticRoot
     }.

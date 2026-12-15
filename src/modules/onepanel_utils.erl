@@ -1,6 +1,6 @@
 %%%--------------------------------------------------------------------
 %%% @author Krzysztof Trzepla
-%%% @copyright (C) 2016 ACK CYFRONET AGH
+%%% @copyright (C) 2016 Onedata (onedata.org)
 %%% This software is released under the MIT license
 %%% cited in 'LICENSE.txt'.
 %%% @end
@@ -23,6 +23,7 @@
 -export([convert/2, get_type/1, convert_recursive/2]).
 -export([get_converted/3, get_converted/4, find_converted/3]).
 -export([ensure_known_hosts/1, distribute_file/2]).
+-export([file_access_error/3]).
 
 % @formatter:off
 -type primitive_type() :: atom | binary | float | integer | list | boolean.
@@ -341,3 +342,26 @@ distribute_file(Hosts, Path) ->
     onepanel_rpc:call_all(Nodes, filelib, ensure_dir, [Path]),
     onepanel_rpc:call_all(Nodes, file, write_file, [Path, Content]),
     ok.
+
+
+%%--------------------------------------------------------------------
+%% @doc Returns the fileAccess error of a failed operation on Path, raised
+%% where ErrorCtx was built; ?FILE_ACCESS_ERROR builds it there.
+%% A reason that is no errno is reported as einval and logged: a syntax error
+%% of file:consult/1, {Line, Module, Term}, by its place alone, since Term may
+%% quote the file, a password included; any other, such as the tokens that
+%% file:consult/1 gives for a file it can't read as text, as it is.
+%% @end
+%%--------------------------------------------------------------------
+-spec file_access_error(od_error:ctx(), file:name_all(), term()) -> errors:error().
+file_access_error(ErrorCtx, Path, {Line, Module, _Term}) ->
+    ?warning("Cannot parse ~ts: ~w error at line ~w", [Path, Module, Line]),
+    ?ERR_FILE_ACCESS(ErrorCtx, str_utils:to_binary(Path), ?EINVAL);
+file_access_error(ErrorCtx, Path, Reason) ->
+    case errors:is_posix_code(Reason) of
+        true ->
+            ?ERR_FILE_ACCESS(ErrorCtx, str_utils:to_binary(Path), Reason);
+        false ->
+            ?warning("Cannot read ~ts: ~w", [Path, Reason]),
+            ?ERR_FILE_ACCESS(ErrorCtx, str_utils:to_binary(Path), ?EINVAL)
+    end.

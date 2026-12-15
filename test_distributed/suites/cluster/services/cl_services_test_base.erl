@@ -1,6 +1,6 @@
 %%%-------------------------------------------------------------------
 %%% @author Bartosz Walkowicz
-%%% @copyright (C) 2025 ACK CYFRONET AGH
+%%% @copyright (C) 2025 Onedata (onedata.org)
 %%% This software is released under the MIT license
 %%% cited in 'LICENSE.txt'.
 %%% @end
@@ -12,7 +12,7 @@
 -module(cl_services_test_base).
 -author("Bartosz Walkowicz").
 
--include("api_test_runner.hrl").
+-include("panel_test_rest.hrl").
 -include("onepanel_test_utils.hrl").
 
 %% tests

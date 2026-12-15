@@ -7,7 +7,6 @@
 %%%-------------------------------------------------------------------
 %%% @doc
 %%% Middleware handler for creating invite user token.
-%%% TODO VFS-13075 test endpoint
 %%% @end
 %%%-------------------------------------------------------------------
 -module(cluster_invite_user_token_create_middleware_handler).

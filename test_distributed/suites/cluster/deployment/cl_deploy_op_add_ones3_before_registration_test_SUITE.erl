@@ -1,6 +1,6 @@
 %%%-------------------------------------------------------------------
 %%% @author Bartosz Walkowicz
-%%% @copyright (C) 2025 ACK CYFRONET AGH
+%%% @copyright (C) 2025 Onedata (onedata.org)
 %%% This software is released under the MIT license
 %%% cited in 'LICENSE.txt'.
 %%% @end
@@ -13,7 +13,7 @@
 -module(cl_deploy_op_add_ones3_before_registration_test_SUITE).
 -author("Bartosz Walkowicz").
 
--include("api_test_runner.hrl").
+-include("panel_test_rest.hrl").
 -include("cert_test_utils.hrl").
 -include("cluster_deployment_test_utils.hrl").
 -include("onepanel_test_utils.hrl").
@@ -106,7 +106,7 @@ deploy_test(Config) ->
     % Assert it is not possible to start ones3 when oneprovider is still not registered
     ExpError = #{<<"error">> => errors:to_json(?ERR_UNREGISTERED_ONEPROVIDER)},
     ?assertMatch(
-        {ok, ?HTTP_503_SERVICE_UNAVAILABLE, _, ExpError},
+        {ok, ?HTTP_409_CONFLICT, _, ExpError},
         cluster_management_test_utils:try_toggle_ones3_cluster_wide(Node1, start)
     ),
 

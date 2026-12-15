@@ -1,6 +1,6 @@
 %%%--------------------------------------------------------------------
 %%% @author Wojciech Geisler
-%%% @copyright (C) 2018 ACK CYFRONET AGH
+%%% @copyright (C) 2018 Onedata (onedata.org)
 %%% This software is released under the MIT license
 %%% cited in 'LICENSE.txt'.
 %%% @end
@@ -36,6 +36,14 @@
 -define(IDENTITY_TOKEN_CACHE_KEY, identity_token_cache).
 -define(PRIVILEGES_CACHE_KEY(OnezoneUserId), {privileges, OnezoneUserId}).
 -define(ONEZONE_AUTH_CACHE_CACHE_TTL, onepanel_env:get(onezone_auth_cache_ttl_seconds, ?APP_NAME, 0)).
+% what a proxy in front of Onezone answers, with a page of its own, while
+% Onezone is down
+-define(is_gateway_error(Code),
+    (Code == ?HTTP_502_BAD_GATEWAY orelse Code == ?HTTP_503_SERVICE_UNAVAILABLE orelse
+        Code == ?HTTP_504_GATEWAY_TIMEOUT)
+).
+% the body is logged on every failed request, so only its start
+-define(MAX_LOGGED_BODY_SIZE, 1024).
 
 
 %%%===================================================================
@@ -209,8 +217,8 @@ fetch_remote_provider_info({rest, RestAuth}, ProviderId) ->
             format_provider_info(json_utils:decode(BodyJson));
         {ok, ?HTTP_404_NOT_FOUND, _, _} ->
             throw(?ERROR_NOT_FOUND);
-        {ok, ?HTTP_403_FORBIDDEN, _, BodyJson} ->
-            throw(errors:from_json(json_utils:decode(BodyJson)));
+        {ok, Code, _, BodyJson} ->
+            throw(onezone_error(Code, BodyJson));
         {error, _} ->
             throw(?ERR_NO_CONNECTION_TO_ONEZONE(?err_ctx(), service_oneprovider:get_oz_domain()))
     end.
@@ -250,6 +258,26 @@ create_invite_token_for_admin() ->
 %%%===================================================================
 
 %% @private
+-spec onezone_error(http_client:code(), binary()) -> errors:error().
+onezone_error(Code, BodyJson) ->
+    % Onezone sends its error under the key "error"
+    try json_utils:decode(BodyJson) of
+        #{<<"error">> := ErrorJson} -> errors:from_json(ErrorJson);
+        _ -> unexpected_onezone_answer(Code, BodyJson)
+    catch _:_ ->
+        unexpected_onezone_answer(Code, BodyJson)
+    end.
+
+%% @private
+-spec unexpected_onezone_answer(http_client:code(), binary()) -> errors:error().
+unexpected_onezone_answer(Code, _BodyJson) when ?is_gateway_error(Code) ->
+    ?ERR_NO_CONNECTION_TO_ONEZONE(?err_ctx(), service_oneprovider:get_oz_domain());
+unexpected_onezone_answer(Code, BodyJson) ->
+    % such as Onezone's own crash, a 500 with an empty body
+    BodySample = str_utils:truncate_overflow(BodyJson, ?MAX_LOGGED_BODY_SIZE),
+    ?report_internal_server_error("Onezone answered ~B with no error: ~tp", [Code, BodySample]).
+
+%% @private
 -spec zone_rest(Auth :: oz_plugin:auth(),
     URNFormat :: string(), FormatArgs :: [term()]) ->
     {ok, #{atom() => term()}} | {error, _}.
@@ -270,13 +298,10 @@ zone_rest(Method, Auth, URNFormat, FormatArgs) ->
 zone_rest(Method, Auth, URNFormat, FormatArgs, Body) ->
     URN = str_utils:format(URNFormat, FormatArgs),
     case oz_endpoint:request(Auth, URN, Method, Body) of
-        {ok, Code, _, RespBodyJson} ->
-            case json_utils:decode(RespBodyJson) of
-                #{<<"error">> := Error} when Code >= 400 ->
-                    errors:from_json(Error);
-                RespBody ->
-                    {ok, onepanel_utils:convert(RespBody, {keys, atom})}
-            end;
+        {ok, Code, _, RespBodyJson} when Code >= 400 ->
+            onezone_error(Code, RespBodyJson);
+        {ok, _, _, RespBodyJson} ->
+            {ok, onepanel_utils:convert(json_utils:decode(RespBodyJson), {keys, atom})};
         {error, _} ->
             ?ERR_NO_CONNECTION_TO_ONEZONE(?err_ctx(), service_oneprovider:get_oz_domain())
     end.

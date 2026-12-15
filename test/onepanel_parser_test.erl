@@ -1,6 +1,6 @@
 %%%--------------------------------------------------------------------
 %%% @author Krzysztof Trzepla
-%%% @copyright (C) 2016 ACK CYFRONET AGH
+%%% @copyright (C) 2016 Onedata (onedata.org)
 %%% This software is released under the MIT license
 %%% cited in 'LICENSE.txt'.
 %%% @end
@@ -327,5 +327,29 @@ parse_standard_and_wildcard_key_test() ->
         <<"key1">> => #{key => <<"value1">>},
         <<"key3">> => #{key => <<"value3">>}
     }, onepanel_parser:parse(Data, ArgsSpec2)).
+
+
+parse_subclasses_under_wildcard_key_test_() ->
+    Data1 = #{
+        <<"key1">> => #{<<"type">> => <<"s3">>, <<"hostname">> => <<"hostname.com">>},
+        <<"key2">> => #{<<"type">> => <<"posix">>, <<"user">> => 3}
+    },
+    Data2 = #{<<"key1">> => #{<<"type">> => <<"badtype">>, <<"user">> => 3}},
+    Data3 = #{<<"key1">> => #{<<"type">> => <<"s3">>, <<"hostname">> => 3}},
+    Subclasses = [
+        #{type => {discriminator, <<"s3">>}, hostname => string},
+        #{type => {discriminator, <<"posix">>}, user => integer}
+    ],
+    ArgsSpec = #{'_' => {subclasses, onepanel_parser:prepare_subclasses(Subclasses)}},
+    [
+        ?_assertEqual(#{
+            <<"key1">> => #{type => <<"s3">>, hostname => <<"hostname.com">>},
+            <<"key2">> => #{type => <<"posix">>, user => 3}
+        }, onepanel_parser:parse(Data1, ArgsSpec)),
+        ?_assertThrow(?ERR_BAD_VALUE_NOT_ALLOWED(<<"key1.type">>, [<<"posix">>, <<"s3">>]),
+            onepanel_parser:parse(Data2, ArgsSpec)),
+        ?_assertThrow(?ERR_BAD_VALUE_STRING(<<"key1.hostname">>),
+            onepanel_parser:parse(Data3, ArgsSpec))
+    ].
 
 -endif.

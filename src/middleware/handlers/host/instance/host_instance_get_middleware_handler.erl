@@ -7,7 +7,6 @@
 %%%-------------------------------------------------------------------
 %%% @doc
 %%% Middleware handler for getting host instance information.
-%%% TODO VFS-13073 test endpoint
 %%% @end
 %%%-------------------------------------------------------------------
 -module(host_instance_get_middleware_handler).

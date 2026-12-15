@@ -1,6 +1,6 @@
 %%%--------------------------------------------------------------------
 %%% @author Krzysztof Trzepla
-%%% @copyright (C) 2016 ACK CYFRONET AGH
+%%% @copyright (C) 2016 Onedata (onedata.org)
 %%% This software is released under the MIT license
 %%% cited in 'LICENSE.txt'.
 %%% @end
@@ -50,6 +50,7 @@
 -include_lib("ctool/include/logging.hrl").
 -include_lib("ctool/include/http/codes.hrl").
 -include_lib("ctool/include/http/headers.hrl").
+-include_lib("ctool/include/onedata.hrl").
 
 -define(WAIT_FOR_CLUSTER_DELAY,
     onepanel_env:get(wait_for_cluster_retry_delay, ?APP_NAME, timer:seconds(5))).
@@ -66,6 +67,11 @@
     available_for_clustering/0, is_host_used/1,
     set_onedata_service_domain/1
 ]).
+
+-ifdef(TEST).
+%% Export for unit testing
+-export([cluster_type_from_json/2]).
+-endif.
 
 %%%===================================================================
 %%% Service behaviour callbacks
@@ -477,7 +483,7 @@ set_onedata_service_domain(Domain) ->
 %% @end
 %%--------------------------------------------------------------------
 -spec get_remote_node_info(service:step_ctx()) ->
-    {ok, Hostname :: binary(), Application :: atom()} | {error, _} | no_return().
+    {ok, Hostname :: binary(), onedata:cluster_type()} | {error, _} | no_return().
 get_remote_node_info(#{address := Address}) ->
     Timeout = onepanel_env:get(extend_cluster_timeout),
     Opts = https_opts(Timeout),
@@ -490,9 +496,23 @@ get_remote_node_info(#{address := Address}) ->
         {ok, ?HTTP_200_OK, _, Body} ->
             #{<<"hostname">> := Hostname,
                 <<"clusterType">> := ClusterType} = json_utils:decode(Body),
-            {ok, Hostname, onepanel_utils:convert(ClusterType, atom)};
+            {ok, Hostname, cluster_type_from_json(Address, ClusterType)};
         {error, _} -> ?ERR_NO_CONNECTION_TO_NEW_NODE(?err_ctx(), Address)
     end.
+
+
+%% @private
+-spec cluster_type_from_json(binary(), json_utils:json_term()) ->
+    onedata:cluster_type() | no_return().
+cluster_type_from_json(_Address, <<"onezone">>) ->
+    ?ONEZONE;
+cluster_type_from_json(_Address, <<"oneprovider">>) ->
+    ?ONEPROVIDER;
+cluster_type_from_json(Address, ClusterType) ->
+    % nodeNotCompatible carries only a cluster type that the error catalog knows
+    throw(?report_internal_server_error(
+        "Node ~ts reports an unknown cluster type: ~tp", [Address, ClusterType]
+    )).
 
 
 %%--------------------------------------------------------------------

@@ -7,7 +7,6 @@
 %%%-------------------------------------------------------------------
 %%% @doc
 %%% Supports a space (op_panel only).
-%%% TODO VFS-13069 test storageImport parameter
 %%% @end
 %%%-------------------------------------------------------------------
 -module(space_support_create_middleware_handler).
@@ -67,7 +66,6 @@ process(#onp_req_state{input = Data}) ->
         {token, token},
         {size, size},
         {storageId, storage_id},
-        {importedStorage, imported_storage},
         {accountingEnabled, accounting_enabled},
         {dirStatsServiceEnabled, dir_stats_service_enabled}
     ], Data),

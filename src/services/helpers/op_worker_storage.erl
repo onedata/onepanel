@@ -37,12 +37,18 @@
     Key :: atom() => Value :: param()
 }.
 
-%% Storage information retrieved from op_worker
+%% Storage information retrieved from op_worker: its description under the
+%% names of the REST API's model, in the types that op-worker gives, but for
+%% the atoms (the LUMA feed, the storage path type), which the panel turns
+%% into binaries, and an undefined value (the API key of an external LUMA
+%% feed without one), which the panel turns into null. A QoS parameter that
+%% op-worker reads as a number stays a number. The model declares strings
+%% for both the API key and the QoS parameters.
 -type storage_details() :: #{
-    lumaFeed := op_worker_rpc:luma_feed(),
+    lumaFeed := binary(),
     qosParameters := onedata_storage:qos_parameters(),
     verificationPassed => boolean(),
-    atom() := binary()
+    atom() => json_utils:json_term()
 }.
 
 -type storages_map() :: #{Name :: name() => Params :: storage_params()}.
@@ -246,7 +252,11 @@ get_file_popularity_configuration(OpNode, SpaceId) ->
 -spec get_auto_cleaning_configuration(OpNode :: node(), space_id()) -> #{atom() => term()}.
 get_auto_cleaning_configuration(OpNode, SpaceId) ->
     DetailsMap = op_worker_rpc:autocleaning_get_configuration(OpNode, SpaceId),
-    DetailsMap2 = kv_utils:copy_found([
+    maps_utils:undefined_to_null(kv_utils:copy_found([
+        {enabled, enabled},
+        {target, target},
+        {threshold, threshold},
+        {[rules, enabled], [rules, enabled]},
         {[rules, min_file_size], [rules, minFileSize]},
         {[rules, max_file_size], [rules, maxFileSize]},
         {[rules, min_hours_since_last_open], [rules, minHoursSinceLastOpen]},
@@ -254,8 +264,7 @@ get_auto_cleaning_configuration(OpNode, SpaceId) ->
         {[rules, max_hourly_moving_average], [rules, maxHourlyMovingAverage]},
         {[rules, max_daily_moving_average], [rules, maxDailyMovingAverage]},
         {[rules, max_monthly_moving_average], [rules, maxMonthlyMovingAverage]}
-    ], DetailsMap, DetailsMap),
-    maps_utils:undefined_to_null(DetailsMap2).
+    ], DetailsMap)).
 
 %%-------------------------------------------------------------------
 %% @doc

@@ -1,0 +1,432 @@
+%%%-------------------------------------------------------------------
+%%% @author Bartosz Walkowicz
+%%% @copyright (C) 2026 Onedata (onedata.org)
+%%% This software is released under the MIT license
+%%% cited in 'LICENSE.txt'.
+%%% @end
+%%%-------------------------------------------------------------------
+%%% @doc
+%%% Unit tests of the REST endpoints of a storage's LUMA, down to the mocked
+%%% calls of op-worker: the handlers' process/1 and the steps of
+%%% service_op_worker run, the service executor doesn't.
+%%% @end
+%%%-------------------------------------------------------------------
+-module(middleware_luma_test).
+-author("Bartosz Walkowicz").
+
+-include("middleware_test.hrl").
+
+%% The routes of LUMA, as middleware_test_utils:routes_of/1 selects them.
+-define(LUMA_ROUTES, {route_modules, [luma_db_rest_routes, luma_db_local_feed_rest_routes]}).
+
+-define(STORAGE_ID, <<"storage1">>).
+-define(STORAGE_TYPE, <<"posix">>).
+
+-define(CONFIGURATION_PATH, <<"/provider/storages/storage1/luma/config">>).
+-define(DB_PATH, <<"/provider/storages/storage1/luma/db">>).
+-define(LOCAL_FEED_PATH, <<"/provider/storages/storage1/luma/local_feed">>).
+
+-define(ONEDATA_USER, #{
+    <<"mappingScheme">> => <<"onedataUser">>, <<"onedataUserId">> => <<"user1">>
+}).
+-define(ONEDATA_GROUP, #{
+    <<"mappingScheme">> => <<"onedataGroup">>, <<"onedataGroupId">> => <<"group1">>
+}).
+-define(POSIX_CREDENTIALS, #{<<"uid">> => 1000, <<"gid">> => 2000}).
+
+%% What op-worker says of a mapping; the panel passes it on as it is.
+-define(DESCRIPTION, #{<<"described">> => <<"by op-worker">>}).
+
+
+%%%===================================================================
+%%% Tests
+%%%===================================================================
+
+
+luma_test_() ->
+    {setup, fun setup/0, fun middleware_test_utils:teardown/1, {foreach, fun reset/0, [
+        fun configuration_of_the_feed_is_returned/0,
+        fun configuration_lacks_what_the_storage_lacks/0,
+        fun db_is_cleared/0,
+        fun user_mapping_is_added/0,
+        fun added_user_mapping_needs_credentials_of_the_type_of_the_storage/0,
+        fun user_mapping_is_modified/0,
+        fun user_mapping_is_modified_without_its_display_uid/0
+    ]
+    ++ mappings_are_read_from_the_db_whatever_the_feed()
+    ++ mappings_are_read_from_the_local_feed()
+    ++ mappings_are_stored_in_the_local_feed()
+    ++ mappings_are_removed_from_the_db_whatever_the_feed()
+    ++ mappings_are_removed_from_the_local_feed()
+    ++ uid_has_to_be_an_integer()
+    ++ local_feed_needs_a_storage_that_has_it()
+    ++ every_endpoint_needs_a_registered_provider()
+    ++ middleware_test_utils:every_endpoint_needs_healthy(?SERVICE_OPW, endpoints(), #{})
+    ++ middleware_test_utils:every_endpoint_needs_healthy(
+        all_healthy_ignoring_ones3, endpoints(), #{}
+    )
+    }}.
+
+
+configuration_of_the_feed_is_returned() ->
+    storage_found(#{
+        name => <<"Storage One">>,
+        type => ?STORAGE_TYPE,
+        lumaFeed => <<"external">>,
+        lumaFeedUrl => <<"https://luma.example.com">>,
+        lumaFeedApiKey => <<"key">>
+    }),
+    ?assertEqual(
+        {ok, #rest_resp{code = ?HTTP_200_OK, body = #{
+            lumaFeed => <<"external">>,
+            lumaFeedUrl => <<"https://luma.example.com">>,
+            lumaFeedApiKey => <<"key">>
+        }}},
+        middleware_test_utils:get(?CONFIGURATION_PATH, ?MEMBER_CLIENT([]))
+    ).
+
+
+configuration_lacks_what_the_storage_lacks() ->
+    storage_found(#{type => ?STORAGE_TYPE, lumaFeed => <<"auto">>}),
+    ?assertEqual(
+        {ok, #rest_resp{code = ?HTTP_200_OK, body = #{lumaFeed => <<"auto">>}}},
+        middleware_test_utils:get(?CONFIGURATION_PATH, ?MEMBER_CLIENT([]))
+    ).
+
+
+db_is_cleared() ->
+    meck:expect(op_worker_rpc, luma_clear_db, fun(_StorageId) -> ok end),
+    ?assertEqual(
+        ok, middleware_test_utils:delete(?DB_PATH, ?MEMBER_CLIENT([?CLUSTER_UPDATE]))
+    ),
+    ?assertEqual([[?STORAGE_ID]], middleware_test_utils:calls_of(op_worker_rpc, luma_clear_db)).
+
+
+%% The storage user goes to op-worker without the type of its credentials and
+%% with its numbers written as binaries, which op-worker reads as numbers.
+user_mapping_is_added() ->
+    meck:expect(op_worker_rpc, luma_storage_users_store, fun(_, _, _) -> ok end),
+    ?assertEqual(
+        ok,
+        add_user_mapping(#{<<"type">> => ?STORAGE_TYPE, <<"uid">> => 1000})
+    ),
+    ?assertEqual(
+        [[?STORAGE_ID, ?ONEDATA_USER, #{
+            <<"storageCredentials">> => #{<<"uid">> => <<"1000">>},
+            <<"displayUid">> => <<"2000">>
+        }]],
+        middleware_test_utils:calls_of(op_worker_rpc, luma_storage_users_store)
+    ).
+
+
+added_user_mapping_needs_credentials_of_the_type_of_the_storage() ->
+    ?assertEqual(
+        ?ERR_ON_NODES(?ERR_BAD_VALUE_NOT_ALLOWED(type, [?STORAGE_TYPE]), [<<"host1">>]),
+        add_user_mapping(#{
+            <<"type">> => <<"s3">>, <<"accessKey">> => <<"key">>, <<"secretKey">> => <<"secret">>
+        })
+    ),
+    ?assertEqual([storage_get_luma_feed], asked_of_op_worker()).
+
+
+user_mapping_is_modified() ->
+    meck:expect(op_worker_rpc, luma_storage_users_update, fun(_, _, _) -> ok end),
+    ?assertEqual(
+        ok,
+        middleware_test_utils:patch(
+            <<?LOCAL_FEED_PATH/binary, "/storage_access/all/onedata_user_to_credentials/user1">>,
+            ?MEMBER_CLIENT([?CLUSTER_UPDATE]),
+            #{
+                <<"storageCredentials">> => #{<<"type">> => ?STORAGE_TYPE, <<"uid">> => 1000},
+                <<"displayUid">> => 2000
+            }
+        )
+    ),
+    % only the credentials are checked: what else a modification should send
+    % on, and in what form, isn't settled
+    ?assertMatch(
+        [[?STORAGE_ID, <<"user1">>, #{<<"storageCredentials">> := #{<<"uid">> := <<"1000">>}}]],
+        middleware_test_utils:calls_of(op_worker_rpc, luma_storage_users_update)
+    ).
+
+
+%% The UID that Oneclient shows for the owner of a file is optional in a
+%% modification, as in an addition.
+user_mapping_is_modified_without_its_display_uid() ->
+    meck:expect(op_worker_rpc, luma_storage_users_update, fun(_, _, _) -> ok end),
+    ?assertEqual(
+        ok,
+        middleware_test_utils:patch(
+            <<?LOCAL_FEED_PATH/binary, "/storage_access/all/onedata_user_to_credentials/user1">>,
+            ?MEMBER_CLIENT([?CLUSTER_UPDATE]),
+            #{<<"storageCredentials">> => #{<<"type">> => ?STORAGE_TYPE, <<"uid">> => 1000}}
+        )
+    ),
+    ?assertMatch(
+        [[?STORAGE_ID, <<"user1">>, #{<<"storageCredentials">> := #{<<"uid">> := <<"1000">>}}]],
+        middleware_test_utils:calls_of(op_worker_rpc, luma_storage_users_update)
+    ).
+
+
+%% @private
+mappings_are_read_from_the_db_whatever_the_feed() ->
+    [{title("read from the db", Mapping), fun() ->
+        storage_has_feed(auto),
+        mapping_is_read(db_path(Mapping), Mapping)
+    end} || Mapping <- mappings()].
+
+
+%% @private
+mappings_are_read_from_the_local_feed() ->
+    [{title("read from the local feed", Mapping), fun() ->
+        mapping_is_read(local_feed_path(Mapping), Mapping)
+    end} || Mapping <- mappings()].
+
+
+%% @private
+mappings_are_stored_in_the_local_feed() ->
+    [{title("stored in the local feed", Mapping), fun() ->
+        meck:expect(op_worker_rpc, Store, fun(_, _, _) -> ok end),
+        ?assertEqual(
+            ok,
+            middleware_test_utils:put(
+                local_feed_path(Mapping), ?MEMBER_CLIENT([?CLUSTER_UPDATE]), Body
+            )
+        ),
+        ?assertEqual(
+            [[?STORAGE_ID, Key, Body]], middleware_test_utils:calls_of(op_worker_rpc, Store)
+        )
+    end} || Mapping = #{store := Store, body := Body, key_for_op_worker := Key} <- mappings()].
+
+
+%% @private
+mappings_are_removed_from_the_db_whatever_the_feed() ->
+    [{title("removed from the db", Mapping), fun() ->
+        storage_has_feed(auto),
+        mapping_is_removed(db_path(Mapping), Mapping)
+    end} || Mapping <- mappings()].
+
+
+%% @private
+mappings_are_removed_from_the_local_feed() ->
+    [{title("removed from the local feed", Mapping), fun() ->
+        mapping_is_removed(local_feed_path(Mapping), Mapping)
+    end} || Mapping <- mappings()].
+
+
+%% @private
+uid_has_to_be_an_integer() ->
+    OfBadUid = (mapping_of_a_uid())#{key => <<"one">>},
+    [{middleware_test_utils:title("uid that is not an integer", Endpoint), fun() ->
+        ?assertEqual(
+            ?ERR_BAD_VALUE_INTEGER(uid),
+            middleware_test_utils:request(Method, Path, ?ROOT_CLIENT)
+        ),
+        ?assertEqual([], asked_of_op_worker())
+    end} || Endpoint = {Method, Path} <- [
+        {'GET', db_path(OfBadUid)},
+        {'DELETE', db_path(OfBadUid)},
+        {'GET', local_feed_path(OfBadUid)},
+        {'PUT', local_feed_path(OfBadUid)},
+        {'DELETE', local_feed_path(OfBadUid)}
+    ]].
+
+
+%% @private
+local_feed_needs_a_storage_that_has_it() ->
+    [{middleware_test_utils:title("storage with another feed", Endpoint), fun() ->
+        storage_has_feed(auto),
+        ?assertEqual(
+            ?ERR_ON_NODES(?ERROR_NOT_FOUND, [<<"host1">>]),
+            middleware_test_utils:request(Method, Path, ?ROOT_CLIENT)
+        ),
+        ?assertEqual([storage_get_luma_feed], asked_of_op_worker())
+    end} || Endpoint = {Method, Path} <- endpoints(), is_of_the_local_feed(Path)].
+
+
+%% @private
+every_endpoint_needs_a_registered_provider() ->
+    [{middleware_test_utils:title("unregistered provider", Endpoint), fun() ->
+        meck:expect(service_oneprovider, is_registered, fun() -> false end),
+        ?assertEqual(
+            ?ERR_UNREGISTERED_ONEPROVIDER,
+            middleware_test_utils:request(Method, Path, ?ROOT_CLIENT)
+        )
+    end} || Endpoint = {Method, Path} <- endpoints()].
+
+
+%%%===================================================================
+%%% Internal functions
+%%%===================================================================
+
+
+%% @private
+setup() ->
+    middleware_test_utils:setup(handlers()),
+    meck:new(
+        [service_oneprovider, op_worker_storage],
+        [passthrough, no_link]
+    ),
+    meck:new(op_worker_rpc, [no_link]).
+
+
+%% @private
+%% Before each test the provider is registered, the storage is a posix one
+%% with a local feed, and op-worker has been asked nothing.
+reset() ->
+    middleware_test_utils:reset(handlers()),
+    middleware_test_executor:runs_steps_in_place([?SERVICE_OPW]),
+    meck:expect(service_oneprovider, is_registered, fun() -> true end),
+    storage_found(#{type => ?STORAGE_TYPE}),
+    storage_has_feed(local).
+
+
+%% @private
+storage_found(Details) ->
+    meck:expect(op_worker_storage, get, fun(?STORAGE_ID) -> Details end).
+
+
+%% @private
+storage_has_feed(Feed) ->
+    meck:expect(op_worker_rpc, storage_get_luma_feed, fun(?STORAGE_ID) -> Feed end).
+
+
+%% @private
+%% The kinds of mappings of a LUMA DB: the path of one under the db and under
+%% the local feed, its key in the path and as op-worker gets it, and the
+%% functions of op_worker_rpc that read and delete it. All but a user's
+%% credentials are stored by a PUT of the body, which op-worker gets as it is.
+mappings() -> [
+    #{
+        name => "credentials of a user",
+        path => <<"storage_access/all/onedata_user_to_credentials">>,
+        key => <<"user1">>,
+        key_for_op_worker => <<"user1">>,
+        read => luma_storage_users_get_and_describe,
+        delete => luma_storage_users_delete
+    },
+    #{
+        name => "default posix credentials of a space",
+        path => <<"storage_access/posix_compatible/default_credentials">>,
+        key => <<"space1">>,
+        key_for_op_worker => <<"space1">>,
+        read => luma_spaces_posix_storage_defaults_get_and_describe,
+        store => luma_spaces_posix_storage_defaults_store,
+        delete => luma_spaces_posix_storage_defaults_delete,
+        body => ?POSIX_CREDENTIALS
+    },
+    #{
+        name => "display credentials of a space",
+        path => <<"display_credentials/all/default">>,
+        key => <<"space1">>,
+        key_for_op_worker => <<"space1">>,
+        read => luma_spaces_display_defaults_get_and_describe,
+        store => luma_spaces_display_defaults_store,
+        delete => luma_spaces_display_defaults_delete,
+        body => ?POSIX_CREDENTIALS
+    },
+    mapping_of_a_uid(),
+    #{
+        name => "user of an ACL user",
+        path => <<"storage_import/posix_compatible/acl_user_to_onedata_user">>,
+        key => <<"acl-user1">>,
+        key_for_op_worker => <<"acl-user1">>,
+        read => luma_onedata_users_get_by_acl_user_and_describe,
+        store => luma_onedata_users_store_by_acl_user,
+        delete => luma_onedata_users_delete_acl_user_mapping,
+        body => ?ONEDATA_USER
+    },
+    #{
+        name => "group of an ACL group",
+        path => <<"storage_import/posix_compatible/acl_group_to_onedata_group">>,
+        key => <<"acl-group1">>,
+        key_for_op_worker => <<"acl-group1">>,
+        read => luma_onedata_groups_get_and_describe,
+        store => luma_onedata_groups_store,
+        delete => luma_onedata_groups_delete,
+        body => ?ONEDATA_GROUP
+    }
+].
+
+
+%% @private
+mapping_of_a_uid() ->
+    #{
+        name => "user of a uid",
+        path => <<"storage_import/posix_compatible/uid_to_onedata_user">>,
+        key => <<"1000">>,
+        key_for_op_worker => 1000,
+        read => luma_onedata_users_get_by_uid_and_describe,
+        store => luma_onedata_users_store_by_uid,
+        delete => luma_onedata_users_delete_uid_mapping,
+        body => ?ONEDATA_USER
+    }.
+
+
+%% @private
+db_path(#{path := Path, key := Key}) ->
+    <<?DB_PATH/binary, "/", Path/binary, "/", Key/binary>>.
+
+
+%% @private
+local_feed_path(#{path := Path, key := Key}) ->
+    <<?LOCAL_FEED_PATH/binary, "/", Path/binary, "/", Key/binary>>.
+
+
+%% @private
+mapping_is_read(Path, #{read := Read, key_for_op_worker := Key}) ->
+    meck:expect(op_worker_rpc, Read, fun(_, _) -> {ok, ?DESCRIPTION} end),
+    ?assertEqual(
+        {ok, #rest_resp{code = ?HTTP_200_OK, body = ?DESCRIPTION}},
+        middleware_test_utils:get(Path, ?MEMBER_CLIENT([?CLUSTER_VIEW]))
+    ),
+    ?assertEqual([[?STORAGE_ID, Key]], middleware_test_utils:calls_of(op_worker_rpc, Read)).
+
+
+%% @private
+mapping_is_removed(Path, #{delete := Delete, key_for_op_worker := Key}) ->
+    meck:expect(op_worker_rpc, Delete, fun(_, _) -> ok end),
+    ?assertEqual(ok, middleware_test_utils:delete(Path, ?MEMBER_CLIENT([?CLUSTER_UPDATE]))),
+    ?assertEqual([[?STORAGE_ID, Key]], middleware_test_utils:calls_of(op_worker_rpc, Delete)).
+
+
+%% @private
+add_user_mapping(StorageCredentials) ->
+    middleware_test_utils:post(
+        <<?LOCAL_FEED_PATH/binary, "/storage_access/all/onedata_user_to_credentials">>,
+        ?MEMBER_CLIENT([?CLUSTER_UPDATE]),
+        #{
+            <<"onedataUser">> => ?ONEDATA_USER,
+            <<"storageUser">> => #{
+                <<"storageCredentials">> => StorageCredentials, <<"displayUid">> => 2000
+            }
+        }
+    ).
+
+
+%% @private
+asked_of_op_worker() ->
+    lists:usort([Function || {Function, _Args} <- middleware_test_utils:calls(op_worker_rpc)]).
+
+
+%% @private
+handlers() ->
+    middleware_test_utils:handlers_of(middleware_test_utils:routes_of(?LUMA_ROUTES)).
+
+
+%% @private
+%% Every endpoint of LUMA, with a value in place of each binding of its path.
+endpoints() ->
+    middleware_test_utils:endpoints(
+        ?LUMA_ROUTES, #{<<"id">> => ?STORAGE_ID, <<"uid">> => <<"1000">>}
+    ).
+
+
+%% @private
+is_of_the_local_feed(Path) ->
+    binary:match(Path, ?LOCAL_FEED_PATH) /= nomatch.
+
+
+%% @private
+title(What, #{name := Name}) ->
+    middleware_test_utils:title(What, Name).

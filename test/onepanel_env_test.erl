@@ -1,6 +1,6 @@
 %%%--------------------------------------------------------------------
 %%% @author Krzysztof Trzepla
-%%% @copyright (C) 2016 ACK CYFRONET AGH
+%%% @copyright (C) 2016 Onedata (onedata.org)
 %%% This software is released under the MIT license
 %%% cited in 'LICENSE.txt'.
 %%% @end
@@ -51,6 +51,8 @@
 -define(VALUE_7, [
     {k8, v8}
 ]).
+-define(PASSWORD, "S3cr3tPassw0rd!XYZ12345").
+-define(PASSWORD_START, lists:sublist(?PASSWORD, 16)).
 -define(FILE_CONTENT(X), lists:flatten(io_lib:format(
     "% MACHINE GENERATED FILE. DO NOT MODIFY.~n"
     "% Use overlay.config for custom configuration.~n~n"
@@ -68,6 +70,14 @@ onepanel_env_test_() ->
             {"read_should_return_value", fun read_should_return_value/0},
             {"read_should_report_missing_key", fun read_should_report_missing_key/0},
             {"read_should_pass_errors", fun read_should_pass_errors/0},
+            {"read_should_report_syntax_error_as_einval", fun read_should_report_syntax_error_as_einval/0},
+            {"read_should_log_only_where_a_syntax_error_is", fun read_should_log_only_where_a_syntax_error_is/0},
+            {"read_should_report_a_reason_that_is_no_errno_as_einval",
+                fun read_should_report_a_reason_that_is_no_errno_as_einval/0},
+            {"upgrade_app_config_should_report_syntax_error_as_einval",
+                fun upgrade_app_config_should_report_syntax_error_as_einval/0},
+            {"upgrade_app_config_should_pass_errors_of_the_backup",
+                fun upgrade_app_config_should_pass_errors_of_the_backup/0},
             {"write_should_append_value", fun write_should_prepend_value/0},
             {"write_should_replace_value", fun write_should_replace_value/0},
             {"rename_should_rename_key", fun rename_should_rename_key/0},
@@ -110,7 +120,47 @@ read_should_report_missing_key() ->
 
 
 read_should_pass_errors() ->
-    ?assertThrow(?ERR_FILE_ACCESS("p2", enoent), onepanel_env:read([a1], "p2")).
+    ?assertThrow(?ERR_FILE_ACCESS(<<"p2">>, enoent), onepanel_env:read([a1], "p2")).
+
+
+read_should_report_syntax_error_as_einval() ->
+    % file:consult/1 gives {Line, Module, Term} for a syntax error, which no errno carries
+    Error = thrown(fun() -> onepanel_env:read([a1], "syntax_error.config") end),
+    ?assertMatch(?ERR_FILE_ACCESS(<<"syntax_error.config">>, ?EINVAL), Error),
+    ?assertMatch(#{<<"details">> := #{<<"errno">> := <<"einval">>}}, errors:to_json(Error)).
+
+
+read_should_log_only_where_a_syntax_error_is() ->
+    % the syntax error's term quotes the file: a whole string in one, a cut one in the other
+    capture_logs(),
+    lists:foreach(fun(Path) ->
+        ?assertThrow(?ERR_FILE_ACCESS(_, ?EINVAL), onepanel_env:read([a1], Path)),
+        Log = logged(),
+        ?assertEqual(nomatch, string:find(Log, ?PASSWORD_START)),
+        ?assertNotEqual(nomatch, string:find(Log, "line 3"))
+    end, ["password_in_term.config", "password_in_cut_string.config"]).
+
+
+read_should_report_a_reason_that_is_no_errno_as_einval() ->
+    capture_logs(),
+    Error = thrown(fun() -> onepanel_env:read([a1], "utf16.config") end),
+    ?assertMatch(?ERR_FILE_ACCESS(<<"utf16.config">>, ?EINVAL), Error),
+    ?assertMatch(#{<<"details">> := #{<<"errno">> := <<"einval">>}}, errors:to_json(Error)),
+    ?assertNotEqual(nomatch, string:find(logged(), "utf16.config: tokens")).
+
+
+upgrade_app_config_should_report_syntax_error_as_einval() ->
+    ?assertThrow(?ERR_FILE_ACCESS(<<"syntax_error.config">>, ?EINVAL),
+        onepanel_env:upgrade_app_config(service4, [[a1, k1]])).
+
+
+upgrade_app_config_should_pass_errors_of_the_backup() ->
+    meck:expect(file, rename, fun
+        ("p1", _Backup) -> {error, ?EACCES};
+        (Source, Target) -> meck:passthrough([Source, Target])
+    end),
+    ?assertThrow(?ERR_FILE_ACCESS(<<"p1.bak">>, ?EACCES),
+        onepanel_env:upgrade_app_config(service5, [[a1, k1]])).
 
 
 write_should_prepend_value() ->
@@ -183,7 +233,7 @@ write_should_replace_value() ->
 
 
 write_should_pass_errors() ->
-    ?assertThrow(?ERR_FILE_ACCESS("/nonexistent/p3", enoent),
+    ?assertThrow(?ERR_FILE_ACCESS(<<"/nonexistent/p3">>, enoent),
         onepanel_env:write([a1, k1], v9, service3)).
 
 
@@ -239,6 +289,12 @@ start() ->
             "config.d/ignored.bad-suffix" -> {ok, [?IGNORED]};
             "config.d/10-graphana.config" -> {ok, [?CUSTOM_2]};
             "overlay.config" -> {ok, [?OVERLAY]};
+            "syntax_error.config" -> {error, {3, erl_parse, ["syntax error before: ", "'.'"]}};
+            "password_in_term.config" ->
+                {error, {3, erl_parse, ["syntax error before: ", "\"" ?PASSWORD "\""]}};
+            "password_in_cut_string.config" -> {error, {3, erl_scan, {string, $", ?PASSWORD_START}}};
+            % as OTP 26 answers for a file saved as UTF-16
+            "utf16.config" -> {error, tokens};
             Path -> meck:passthrough([Path])
         end
     end),
@@ -265,6 +321,10 @@ start() ->
         (service1_custom_config_dir) -> "config.d";
         (service2_generated_config_file) -> "p1";
         (service3_generated_config_file) -> "/nonexistent/p3";
+        (service4_legacy_config_file) -> "syntax_error.config";
+        (service4_generated_config_file) -> "p1";
+        (service5_legacy_config_file) -> "p1";
+        (service5_generated_config_file) -> "p1";
         (Variable) -> meck:passthrough([Variable])
     end),
 
@@ -312,5 +372,43 @@ remove_msgs() ->
         timeout -> ok;
         _ -> pop_msg(0)
     end.
+
+
+%%--------------------------------------------------------------------
+%% @doc Returns what Fun throws.
+%% @end
+%%--------------------------------------------------------------------
+-spec thrown(fun(() -> term())) -> term().
+thrown(Fun) ->
+    try Fun() of
+        Result -> {nothing_thrown, Result}
+    catch throw:Thrown ->
+        Thrown
+    end.
+
+
+%%--------------------------------------------------------------------
+%% @doc Sends each line that onedata_logger writes to this process,
+%% for logged/0.
+%% @end
+%%--------------------------------------------------------------------
+-spec capture_logs() -> ok.
+capture_logs() ->
+    meck:new(onedata_logger, [passthrough, no_link]),
+    meck:expect(onedata_logger, should_log, fun(_Loglevel) -> true end),
+    meck:expect(onedata_logger, log, fun(_Loglevel, _Metadata, Log) ->
+        self() ! {logged, lists:flatten(Log)},
+        ok
+    end).
+
+
+%%--------------------------------------------------------------------
+%% @doc Returns the first line captured by capture_logs/0, or "" when there is
+%% none.
+%% @end
+%%--------------------------------------------------------------------
+-spec logged() -> string().
+logged() ->
+    receive {logged, Log} -> Log after 0 -> "" end.
 
 -endif.
